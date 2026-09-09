@@ -1,5 +1,65 @@
 # ========================
-# Java
+# Operating System & Filesystem
+# ========================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Thumbs.db:encryptable
+desktop.ini
+$RECYCLE.BIN/
+
+# ========================
+# IDEs & Text Editors
+# ========================
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json
+*.sublime-project
+*.sublime-workspace
+.project
+.classpath
+.settings/
+.factorypath
+.springBeans
+.sts4-cache
+.nb-gradle/
+nbproject/
+*.swp
+*.swo
+*~
+*.bak
+*.tmp
+*.temp
+
+# ========================
+# AI Coding Assistants & Agent Caches
+# ========================
+.agent-memory/
+.claude/
+**/.claude/
+.cursor/
+.cursorrules.local
+.windsurf/
+.copilot/
+.cline/
+.roo/
+.continue/
+.omx/
+.superpowers/
+scratch/
+*.patch
+*.diff
+
+# ========================
+# Java / Maven / Gradle
 # ========================
 *.class
 *.log
@@ -15,24 +75,44 @@
 hs_err_pid*
 replay_pid*
 target/
+**/target/
+build/
+**/build/
+out/
+**/out/
+.mvn/wrapper/maven-wrapper.jar
+**/maven-wrapper.jar
 
 # ========================
 # Python
 # ========================
 __pycache__/
+**/__pycache__/
 *.py[cod]
 *$py.class
 .venv/
 venv/
+ENV/
+env/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
 *.egg-info/
+.eggs/
 dist/
+*.egg
+pip-wheel-metadata/
 
 # ========================
-# Node / Frontend
+# Node / Frontend / Web
 # ========================
 node_modules/
+**/node_modules/
 dist/
+**/dist/
 .next/
 .nuxt/
 *.tsbuildinfo
@@ -40,41 +120,72 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+.pnpm-store/
+.turbo/
+.parcel-cache/
 
 # ========================
-# Environment variables
+# Environment Variables & Secrets
 # ========================
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.cert
+*.crt
+*.pfx
+*.p12
+id_rsa
+id_rsa.pub
+id_ed25519
+id_ed25519.pub
+*.secret
+local-secret-*
+secrets/
+*.private
 
 # ========================
-# IDE / Editors
-# ========================
-.idea/
-.vscode/
-*.swp
-*.swo
-*~
-.DS_Store
-Thumbs.db
-
-# ========================
-# Build / Output
-# ========================
-target/
-build/
-out/
-
-# ========================
-# Docker (local volumes)
+# Docker & Local Databases
 # ========================
 docker-data/
+*.sql.dump
+dump.rdb
+*.rdb
+*.sqlite
+*.sqlite3
+*.db
 
 # ========================
-# Misc
+# OpenTofu / Terraform / AWS IaC
+# ========================
+.terraform/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+terraform.tfvars.json
+*.auto.tfvars
+*.auto.tfvars.json
+*.tfvars
+!*.tfvars.example
+*.tfplan
+*.tfplan.binary
+.terraform.tfstate.lock.info
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# ========================
+# Test Reports & Artifacts
 # ========================
 coverage/
+test-results/
+playwright-report/
+blob-report/
 reports/*
 !reports/.gitkeep
 !reports/image-digests-*.md
@@ -85,21 +196,7 @@ reports/*
 !reports/sbom/
 !reports/sbom/**/
 !reports/sbom/**/*.json
-.terraform/
-*.tfstate
-*.tfstate.*
-terraform.tfvars
-*.tfvars
-!*.tfvars.example
-*.tfplan
-crash.log
-crash.*.log
-local-secret-*
-*.secret
+tmp/
+/tmp/
+temp/
 
-# ========================
-# Agent & IDE scratch
-# ========================
-.agent-memory/
-.omx/
-.superpowers/
