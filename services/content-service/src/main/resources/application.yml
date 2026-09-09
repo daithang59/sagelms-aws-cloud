@@ -40,4 +40,9 @@ app:
   internal:
     secret: ${INTERNAL_API_SECRET:dev-internal-secret-change-me}
   storage:
+    provider: ${STORAGE_PROVIDER:local}
     upload-dir: ${CONTENT_UPLOAD_DIR:uploads/content}
+    s3:
+      bucket: ${S3_BUCKET:sagelms-dev-materials}
+      region: ${AWS_REGION:ap-southeast-1}
+      kms-key-id: ${S3_KMS_KEY_ARN:}
