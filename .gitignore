@@ -1,0 +1,105 @@
+# ========================
+# Java
+# ========================
+*.class
+*.log
+*.ctxt
+.mtj.tmp/
+*.jar
+*.war
+*.nar
+*.ear
+*.zip
+*.tar.gz
+*.rar
+hs_err_pid*
+replay_pid*
+target/
+
+# ========================
+# Python
+# ========================
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+dist/
+
+# ========================
+# Node / Frontend
+# ========================
+node_modules/
+dist/
+.next/
+.nuxt/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ========================
+# Environment variables
+# ========================
+.env
+.env.*
+!.env.example
+
+# ========================
+# IDE / Editors
+# ========================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ========================
+# Build / Output
+# ========================
+target/
+build/
+out/
+
+# ========================
+# Docker (local volumes)
+# ========================
+docker-data/
+
+# ========================
+# Misc
+# ========================
+coverage/
+reports/*
+!reports/.gitkeep
+!reports/image-digests-*.md
+!reports/deploy-pr-body-*.md
+!reports/deploy-summary-*.md
+!reports/trivy/
+!reports/trivy/*.txt
+!reports/sbom/
+!reports/sbom/**/
+!reports/sbom/**/*.json
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+*.tfvars
+!*.tfvars.example
+*.tfplan
+crash.log
+crash.*.log
+local-secret-*
+*.secret
+
+# ========================
+# Agent & IDE scratch
+# ========================
+.agent-memory/
+.omx/
+.superpowers/

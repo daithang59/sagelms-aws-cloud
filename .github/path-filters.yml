@@ -1,0 +1,27 @@
+gateway:
+  - "services/gateway/**"
+auth_service:
+  - "services/auth-service/**"
+course_service:
+  - "services/course-service/**"
+content_service:
+  - "services/content-service/**"
+challenge_service:
+  - "services/challenge-service/**"
+progress_service:
+  - "services/progress-service/**"
+assessment_service:
+  - "services/assessment-service/**"
+ai_tutor_service:
+  - "services/ai-tutor-service/**"
+frontend:
+  - "apps/web/**"
+infra:
+  - "infra/**"
+github:
+  - ".github/workflows/**"
+docker:
+  - "apps/web/Dockerfile"
+  - "apps/web/.dockerignore"
+  - "apps/web/nginx.conf"
+  - "services/*/Dockerfile"

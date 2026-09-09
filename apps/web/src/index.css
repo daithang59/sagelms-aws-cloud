@@ -1,0 +1,252 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-800 antialiased font-sans;
+    background-color: #f8fafc;
+    background-image:
+      radial-gradient(circle at 15% 50%, rgba(139, 92, 246, 0.06), transparent 25%),
+      radial-gradient(circle at 85% 30%, rgba(99, 102, 241, 0.08), transparent 25%);
+    background-attachment: fixed;
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    @apply w-2;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-surface-300 rounded-full hover:bg-surface-400;
+  }
+
+  /* Focus ring */
+  *:focus-visible {
+    @apply outline-none ring-2 ring-brand-500 ring-offset-2 ring-offset-surface-50;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl font-medium
+           transition-all duration-200 focus-visible:ring-2 focus-visible:ring-offset-2
+           disabled:opacity-50 disabled:pointer-events-none active:scale-[0.98];
+  }
+
+  .btn-primary {
+    @apply bg-gradient-brand text-white shadow-soft hover:shadow-glow-brand;
+  }
+
+  .btn-secondary {
+    @apply bg-surface-100 text-surface-700 hover:bg-surface-200;
+  }
+
+  .card {
+    @apply bg-white rounded-2xl shadow-soft border border-surface-100/50;
+  }
+
+  .card-hover {
+    @apply card hover:shadow-lg hover:border-brand-200 transition-all duration-300;
+  }
+
+  .input {
+    @apply w-full px-4 py-3 rounded-xl border border-surface-200 bg-white
+           text-surface-900 placeholder-surface-400
+           focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20
+           transition-all duration-200;
+  }
+
+  .glass {
+    @apply bg-white/80 backdrop-blur-lg border border-white/20;
+  }
+
+  .gradient-text {
+    @apply bg-gradient-brand bg-clip-text text-transparent;
+  }
+
+  .nav-item {
+    @apply flex items-center gap-3 px-4 py-3 rounded-xl text-surface-600
+           hover:bg-brand-50 hover:text-brand-700 transition-all duration-200;
+  }
+
+  .nav-item-active {
+    @apply bg-brand-50 text-brand-700 font-medium shadow-sm;
+  }
+
+  .skeleton {
+    @apply bg-slate-200/60 bg-gradient-to-r from-transparent via-white/50 to-transparent;
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite linear;
+  }
+
+  .pressable {
+    @apply transition-[transform,box-shadow,filter] duration-150 ease-out active:translate-y-px active:scale-[0.98] active:shadow-inner motion-reduce:transition-none motion-reduce:transform-none;
+    transform-origin: center;
+  }
+
+  .filter-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(203 213 225) transparent;
+  }
+
+  .filter-scrollbar::-webkit-scrollbar {
+    height: 4px;
+  }
+
+  .filter-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+    margin-inline: 8px;
+  }
+
+  .filter-scrollbar::-webkit-scrollbar-thumb {
+    background-color: rgb(203 213 225);
+    border-radius: 9999px;
+  }
+
+  .filter-scrollbar:hover::-webkit-scrollbar-thumb {
+    background-color: rgb(148 163 184);
+  }
+
+  .interactive-surface {
+    @apply transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.99];
+  }
+
+  .surface-enter {
+    animation: surface-enter 260ms ease-out both;
+  }
+
+  .stagger-enter {
+    opacity: 0;
+    animation: surface-enter 320ms ease-out forwards;
+    animation-delay: var(--stagger-delay, 0ms);
+  }
+
+  .markdown-body h1 {
+    @apply mb-4 mt-2 text-3xl font-bold leading-tight text-slate-950;
+  }
+
+  .markdown-body h2 {
+    @apply mb-3 mt-6 text-2xl font-bold leading-tight text-slate-900;
+  }
+
+  .markdown-body h3 {
+    @apply mb-2 mt-5 text-xl font-semibold leading-tight text-slate-900;
+  }
+
+  .markdown-body p {
+    @apply my-3 text-slate-700;
+  }
+
+  .markdown-body ul {
+    @apply my-4 list-disc space-y-2 pl-6 text-slate-700;
+  }
+
+  .markdown-body ol {
+    @apply my-4 list-decimal space-y-2 pl-6 text-slate-700;
+  }
+
+  .markdown-body blockquote {
+    @apply my-4 border-l-4 border-violet-300 bg-violet-50/60 py-2 pl-4 italic text-slate-700;
+  }
+
+  .markdown-body pre {
+    @apply my-4 overflow-x-auto rounded-xl bg-slate-950 p-4 text-sm text-slate-100;
+  }
+
+  .markdown-body code {
+    @apply rounded-md bg-slate-200 px-1.5 py-0.5 text-sm font-semibold text-slate-800;
+  }
+
+  .markdown-body pre code {
+    @apply bg-transparent p-0 font-normal text-slate-100;
+  }
+
+  .markdown-body a {
+    @apply font-semibold text-violet-700 underline decoration-violet-300 underline-offset-4 hover:text-violet-900;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+    .skeleton {
+      @apply bg-slate-200/60;
+      animation: none !important;
+      background-image: none !important;
+    }
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .animate-in {
+    animation: animate-in 0.3s ease-out;
+  }
+
+  .animate-fade-up {
+    animation: fade-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .animate-blob {
+    animation: blob 10s infinite alternate;
+  }
+
+  @keyframes animate-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes surface-enter {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes blob {
+    0% {
+      transform: translate(0px, 0px) scale(1);
+    }
+    33% {
+      transform: translate(30px, -50px) scale(1.1);
+    }
+    66% {
+      transform: translate(-20px, 20px) scale(0.9);
+    }
+    100% {
+      transform: translate(0px, 0px) scale(1);
+    }
+  }
+}
