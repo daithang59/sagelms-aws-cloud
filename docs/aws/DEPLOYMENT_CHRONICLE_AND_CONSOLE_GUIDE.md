@@ -20,7 +20,10 @@
    - [Giai Đoạn 5: Nạp Dữ Liệu Mẫu (Database Seeding) Vào AWS RDS Trong Private Subnet](#giai-đoạn-5-nạp-dữ-liệu-mẫu-database-seeding-vào-aws-rds-trong-private-subnet)
 4. [Các Sự Cố Kỹ Thuật Thực Tế Đã Xử Lý (Troubleshooting & Root Causes)](#4-các-sự-cố-kỹ-thuật-thực-tế-đã-xử-lý)
 5. [Cẩm Nang Hướng Dẫn Thao Tác Trên AWS Management Console (Click-by-Click)](#5-cẩm-nang-hướng-dẫn-thao-tác-trên-aws-management-console)
-6. [Các Lệnh Kiểm Thử & Giám Sát Từ Terminal](#6-các-lệnh-kiểm-thử--giám-sát-từ-terminal)
+   - [8 Bước Kiểm Tra Toàn Diện Các Dịch Vụ](#bước-1-xem-cụm-máy-chủ-container-amazon-ecs)
+   - [Những Điểm Kiến Trúc Đắt Giá Cần Khám Phá Trên Console](#những-điểm-kiến-trúc-đắt-giá-cần-khám-phá-trên-console)
+6. [Các Thí Nghiệm Thực Hành Tay Cực Hay Trên Console (Hands-On Lab Experiments)](#6-các-thí-nghiệm-thực-hành-tay-cực-hay-trên-console)
+7. [Các Lệnh Kiểm Thử & Giám Sát Từ Terminal](#7-các-lệnh-kiểm-thử--giám-sát-từ-terminal)
 
 ---
 
@@ -552,7 +555,93 @@ Dưới đây là hướng dẫn **Click-by-Click** (từng bước nhấp chu�
 
 ---
 
-# 6. Các Lệnh Kiểm Thử & Giám Sát Từ Terminal
+## Những Điểm Kiến Trúc Đắt Giá Cần Khám Phá Trên Console
+
+Dành cho kỹ sư muốn hiểu sâu sắc bản chất hạ tầng đang vận hành:
+
+### 1. VPC Resource Map — Bản Đồ Trực Quan Hóa Dòng Chảy Gói Tin
+- **Bản chất kiến trúc:** Để hiểu rõ cách các subnet cô lập nhau, AWS Console cung cấp tính năng đồ họa cực hay.
+- **Thao tác:** Vào **VPC** -> Click **Your VPCs** -> Chọn **`sagelms-dev-vpc`** -> Xem ngay tab đầu tiên **Resource map**:
+  + **Public Subnets:** Được nối thẳng với Route Table dẫn ra **Internet Gateway (IGW)** -> Do đó ALB đặt ở đây mới có Public IP tiếp nhận truy cập Internet.
+  + **Private App Subnets:** Nối với Route Table dẫn vào **NAT Gateway** -> Giúp các container Fargate không có Public IP nhưng vẫn gọi được ra ngoài tải package hay gọi Gemini API.
+  + **Private Data Subnets (RDS & Redis):** Route Table chỉ có duy nhất dòng `local`, **hoàn toàn không có đường ra IGW hay NAT Gateway**! Đây là chuẩn kiến trúc **Air-gapped** bảo vệ cơ sở dữ liệu an toàn cấp ngân hàng.
+
+### 2. Security Group Chaining — Bảo Mật Bằng "ID" Thay Vì "IP"
+- **Bản chất kiến trúc:** Trong môi trường container, các task ECS sinh ra và chết đi liên tục khiến IP thay đổi ngẫu nhiên. Làm sao để RDS chỉ chấp nhận kết nối từ ECS mà không mở nhầm cho kẻ lạ?
+- **Thao tác:** Vào **VPC** -> **Security Groups** -> Click **`sagelms-dev-rds-sg`** -> Tab **Inbound rules**:
+  + Cột **Source** không phải là dải IP tĩnh (như `10.20.x.x`), mà là một ID: **`sg-xxxx (sagelms-dev-ecs-sg)`**!
+  + **Cơ chế:** Đây là **Security Group Referencing**. AWS ảo hóa card mạng (ENI) để kiểm tra: Gói tin muốn vào cổng `5432` của RDS bắt buộc phải xuất phát từ card mạng mang Security Group của ECS. Dù IP container đổi liên tục, luật an ninh vẫn giữ vững 100%.
+
+### 3. ECS Fargate & Service Connect — Mạng Lưới Service Mesh Siêu Nhẹ
+- **Bản chất kiến trúc:** Để các microservices gọi nhau không cần qua ALB công khai, AWS tự động tiêm một container phụ (**Sidecar Envoy Proxy**) vào từng task.
+- **Thao tác:**
+  + Vào **ECS** -> Cụm `sagelms-dev-ecs` -> Tab **Tasks** -> Click Task ID của `gateway`.
+  + Cuộn xuống phần **Containers**: Bạn sẽ thấy **2 container** sống chung 1 Task: `gateway` (Spring Boot chính) và `ecs-service-connect-...` (Envoy Proxy sidecar).
+  + Tab **Configuration**: Mục **Network mode** là **`awsvpc`** -> Mỗi task được cấp riêng một card mạng ảo ENI và Private IP độc lập trong VPC y như một máy chủ EC2 thực thụ!
+  + Vào dịch vụ **AWS Cloud Map** -> Namespace **`sagelms.local`**: Bạn sẽ thấy toàn bộ danh bạ dịch vụ nội bộ. Khi Gateway gọi `http://auth-service:8081`, Envoy proxy tự động phân giải IP đích nội bộ với độ trễ < 1 mili-giây.
+
+### 4. Application Load Balancer — Định Tuyến Layer 7 & Thuật Toán Health Check
+- **Bản chất kiến trúc:** ALB phân tích cú pháp HTTP Request để chia đôi traffic thông minh:
+  + Vào **EC2** -> **Load Balancers** -> `sagelms-dev-alb` -> Tab **Listeners and rules** -> Rule của port 80:
+    * Rule 1: `/api/v1/*` -> Forward sang Gateway Target Group.
+    * Default Rule: `/*` -> Forward sang Web Target Group.
+  + Vào **Target Groups** -> `sagelms-dev-tg-gateway` -> Tab **Health checks**:
+    * **Path:** `/actuator/health` | **Healthy threshold:** `2` (2 lần liên tiếp HTTP 200 mới xem là sống) | **Unhealthy threshold:** `3` (3 lần lỗi thì tự cách ly container) | **Interval:** `30s`.
+
+### 5. Zero-Code Secret Injection Vào Task Definition
+- **Bản chất kiến trúc:** Ứng dụng không cần viết một dòng code nào để kết nối vào Secrets Manager.
+- **Thao tác:** Vào **ECS** -> **Task definitions** -> Click `auth-service` -> Tab **JSON**:
+  + Xem phần `"secrets"`: Mỗi secret trỏ tới một ARN trong AWS Secrets Manager.
+  + **Cơ chế:** Khi task vừa khởi động, chính ECS Agent nền tảng (thông qua `Task Execution Role`) tự động bay lên Secrets Manager giải mã khóa bằng KMS và truyền thẳng vào bộ nhớ RAM của container dưới dạng biến môi trường.
+
+---
+
+# 6. Các Thí Nghiệm Thực Hành Tay Cực Hay Trên Console
+
+Dưới đây là 3 thí nghiệm thực hành tay bạn có thể tự làm ngay trên Console để tích lũy kinh nghiệm xử lý sự cố thực tế:
+
+### 🧪 Thí Nghiệm 1: Trải Nghiệm Khả Năng Tự Hồi Phục (Self-Healing) Của ECS Fargate
+- **Ý tưởng:** Điều gì xảy ra khi một container bị sập đột ngột (do lỗi code tràn bộ nhớ OOM hoặc lỗi hệ thống)?
+- **Thao tác:**
+  1. Mở 2 tab trình duyệt:
+     - Tab 1: Mở trang web [http://sagelms-dev-alb-1733302261.ap-southeast-1.elb.amazonaws.com/](http://sagelms-dev-alb-1733302261.ap-southeast-1.elb.amazonaws.com/)
+     - Tab 2: Vào **ECS Console** -> Cụm `sagelms-dev-ecs` -> Tab **Tasks**.
+  2. Tại Tab 2, tích chọn task của **`web`** -> Bấm nút **Stop selected** (Xác nhận Stop).
+  3. Ngay lập tức quan sát tab **Tasks** và tab **Events**:
+     - Task cũ chuyển sang trạng thái `STOPPED`.
+     - Trong tích tắc, ECS Controller phát hiện `Running Count (0) < Desired Count (1)`.
+     - ECS tự động phát lệnh khởi động task mới: `service web has started 1 tasks`.
+     - Fargate cấp phát container mới, gán IP mới, tự đăng ký vào Target Group, vượt qua health check và chuyển sang `RUNNING`.
+  4. F5 lại Tab 1: Trang web vẫn truy cập bình thường! Đây là cơ chế tự phục hồi hoàn toàn tự động không cần con người can thiệp.
+
+### 🧪 Thí Nghiệm 2: Tự Tay Co Giãn Tải (Auto-Scaling Thủ Công) Trên Console
+- **Ý tưởng:** Vào mùa thi, lượng sinh viên truy cập tăng đột biến, bạn cần tăng gấp đôi năng lực phục vụ của frontend ngay lập tức.
+- **Thao tác:**
+  1. Vào **ECS** -> Cụm `sagelms-dev-ecs` -> Tab **Services**.
+  2. Tích chọn service **`web`** -> Bấm **Update service**.
+  3. Tại mục **Desired tasks**, đổi từ `1` thành **`2`** -> Bấm **Update** ở cuối trang.
+  4. Vào ngay **Target Groups** (`sagelms-dev-tg-web`) -> Tab **Targets**:
+     - Bạn sẽ thấy một IP container mới xuất hiện với trạng thái `initial`.
+     - Sau 20 giây, trạng thái chuyển thành **`healthy`**.
+     - Kể từ thời điểm này, ALB sẽ tự động chia đều tải 50% cho container 1 và 50% cho container 2!
+  5. *(Sau khi thử xong, bạn cập nhật Desired tasks về lại `1` để tiết kiệm chi phí).*
+
+### 🧪 Thí Nghiệm 3: Kiểm Chứng Bảo Mật Zero-Trust Bằng AWS VPC Reachability Analyzer
+- **Ý tưởng:** Làm sao chứng minh được với giảng viên hoặc chuyên gia bảo mật là Database RDS của bạn hoàn toàn bất khả xâm phạm từ Internet?
+- **Thao tác:**
+  1. Gõ tìm kiếm **`VPC`** trên Console -> Menu bên trái chọn **Reachability Analyzer**.
+  2. Bấm nút **Create and analyze path**:
+     - **Source type:** Chọn `Internet Gateways` -> Chọn Internet Gateway của dự án.
+     - **Destination type:** Chọn `Network Interfaces` -> Chọn card mạng của `sagelms-dev-rds`.
+     - **Destination port:** Nhập `5432`.
+     - **Protocol:** `TCP`.
+  3. Bấm **Create and analyze path** -> Chờ 10 giây:
+     - AWS trả về kết quả: **Status: `NOT REACHABLE` (Không thể tiếp cận)!**
+     - Biểu đồ phân tích của AWS chỉ rõ gói tin đã bị chặn đứng vì Route Table không có đường đi và Security Group từ chối truy cập.
+
+---
+
+# 7. Các Lệnh Kiểm Thử & Giám Sát Từ Terminal
 
 Bạn có thể chạy các lệnh sau ngay trong terminal PowerShell trên máy của mình để kiểm tra hệ thống bất cứ lúc nào:
 
