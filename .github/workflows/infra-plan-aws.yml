@@ -1,0 +1,93 @@
+name: OpenTofu Infra Plan (AWS)
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "infra/aws/opentofu/**"
+      - ".github/workflows/infra-plan-aws.yml"
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Apply the generated OpenTofu plan after approval"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: infra-plan-aws-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TOFU_VERSION: "1.11.6"
+  TOFU_WORKDIR: infra/aws/opentofu/envs/dev
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+
+jobs:
+  validate:
+    name: OpenTofu fmt & validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+
+      - name: Format check
+        run: tofu fmt -check -recursive infra/aws/opentofu
+
+      - name: Init without backend
+        run: tofu -chdir=${{ env.TOFU_WORKDIR }} init -backend=false
+
+      - name: Validate configuration
+        run: tofu -chdir=${{ env.TOFU_WORKDIR }} validate
+
+  checkov:
+    name: Checkov IaC Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Checkov on OpenTofu AWS
+        uses: bridgecrewio/checkov-action@v12.1347.0
+        with:
+          directory: infra/aws/opentofu
+          framework: terraform
+          soft_fail: true
+
+  plan:
+    name: OpenTofu Remote Plan
+    needs: [validate, checkov]
+    if: github.event_name == 'workflow_dispatch' && vars.AWS_GITHUB_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_GITHUB_INFRA_ROLE_ARN || vars.AWS_GITHUB_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+
+      - name: Init OpenTofu
+        run: tofu -chdir=${{ env.TOFU_WORKDIR }} init
+
+      - name: OpenTofu Plan
+        run: tofu -chdir=${{ env.TOFU_WORKDIR }} plan -out=tfplan
+
+      - name: OpenTofu Apply (Optional)
+        if: github.event.inputs.apply == 'true'
+        run: tofu -chdir=${{ env.TOFU_WORKDIR }} apply -auto-approve tfplan

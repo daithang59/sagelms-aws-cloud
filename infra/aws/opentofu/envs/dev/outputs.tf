@@ -1,0 +1,49 @@
+output "alb_dns_name" {
+  description = "Public Application Load Balancer DNS name (Access point for Web and Gateway API)"
+  value       = module.alb.alb_dns_name
+}
+
+output "web_url" {
+  description = "Public URL for SageLMS Web Application"
+  value       = "http://${module.alb.alb_dns_name}"
+}
+
+output "gateway_api_url" {
+  description = "Public URL for SageLMS API Gateway"
+  value       = "http://${module.alb.alb_dns_name}/api/v1"
+}
+
+output "rds_endpoint" {
+  description = "Private RDS PostgreSQL endpoint"
+  value       = module.rds.endpoint
+}
+
+output "elasticache_endpoint" {
+  description = "Private ElastiCache Redis endpoint"
+  value       = module.elasticache.endpoint
+}
+
+output "s3_materials_bucket" {
+  description = "Name of the S3 bucket storing course materials"
+  value       = module.s3.bucket_name
+}
+
+output "kms_key_arn" {
+  description = "ARN of the Customer Managed Key"
+  value       = module.kms.key_arn
+}
+
+output "github_deploy_role_arn" {
+  description = "ARN of the IAM role for GitHub Actions CD pipeline"
+  value       = module.iam.github_deploy_role_arn
+}
+
+output "ecr_repository_urls" {
+  description = "Map of microservice names to ECR repository URLs"
+  value       = module.ecr.repository_urls
+}
+
+output "cloudwatch_dashboard_name" {
+  description = "Name of the CloudWatch Operations Dashboard"
+  value       = module.monitoring.dashboard_name
+}

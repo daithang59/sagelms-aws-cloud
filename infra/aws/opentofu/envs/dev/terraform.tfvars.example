@@ -1,0 +1,7 @@
+# ===============================================
+# SageLMS AWS Dev Environment Variables Example
+# ===============================================
+aws_region        = "ap-southeast-1"
+environment       = "dev"
+project_name      = "sagelms"
+github_repository = "daithang59/sagelms-aws-cloud"

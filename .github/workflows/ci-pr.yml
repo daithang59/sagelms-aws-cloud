@@ -11,12 +11,6 @@ permissions:
   pull-requests: read
   id-token: write
 
-env:
-  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-  GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-  GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
-  GCP_SECRET_SONAR_TOKEN: ${{ vars.GCP_SECRET_SONAR_TOKEN || 'sagelms-devsecops-sonarcloud-token' }}
-
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

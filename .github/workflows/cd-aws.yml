@@ -1,0 +1,186 @@
+name: CD - Build Scan Push Deploy to ECS
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "apps/**"
+      - "services/**"
+      - ".github/workflows/cd-aws.yml"
+  workflow_dispatch:
+    inputs:
+      services:
+        description: "Comma-separated services to build (e.g. gateway,auth-service), or 'all'"
+        required: false
+        default: "all"
+
+permissions:
+  contents: read
+  id-token: write
+  packages: write
+  security-events: write
+
+concurrency:
+  group: cd-aws-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+  AWS_ROLE_ARN: ${{ vars.AWS_GITHUB_DEPLOY_ROLE_ARN }}
+  ECS_CLUSTER: ${{ vars.ECS_CLUSTER_NAME || 'sagelms-dev-ecs' }}
+
+jobs:
+  detect:
+    name: Detect changed services
+    runs-on: ubuntu-latest
+    outputs:
+      gateway: ${{ steps.filter.outputs.gateway }}
+      auth_service: ${{ steps.filter.outputs.auth_service }}
+      course_service: ${{ steps.filter.outputs.course_service }}
+      content_service: ${{ steps.filter.outputs.content_service }}
+      progress_service: ${{ steps.filter.outputs.progress_service }}
+      assessment_service: ${{ steps.filter.outputs.assessment_service }}
+      challenge_service: ${{ steps.filter.outputs.challenge_service }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      ai_tutor_service: ${{ steps.filter.outputs.ai_tutor_service }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect changes
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: .github/path-filters.yml
+
+  deploy:
+    name: Build, Scan & Deploy to ECS
+    needs: detect
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: web
+            path: apps/web
+            port: 80
+            ecr_repo: sagelms/web
+            flag: frontend
+          - service: gateway
+            path: services/gateway
+            port: 8080
+            ecr_repo: sagelms/gateway
+            flag: gateway
+          - service: auth-service
+            path: services/auth-service
+            port: 8081
+            ecr_repo: sagelms/auth-service
+            flag: auth_service
+          - service: course-service
+            path: services/course-service
+            port: 8082
+            ecr_repo: sagelms/course-service
+            flag: course_service
+          - service: content-service
+            path: services/content-service
+            port: 8083
+            ecr_repo: sagelms/content-service
+            flag: content_service
+          - service: progress-service
+            path: services/progress-service
+            port: 8084
+            ecr_repo: sagelms/progress-service
+            flag: progress_service
+          - service: assessment-service
+            path: services/assessment-service
+            port: 8085
+            ecr_repo: sagelms/assessment-service
+            flag: assessment_service
+          - service: challenge-service
+            path: services/challenge-service
+            port: 8086
+            ecr_repo: sagelms/challenge-service
+            flag: challenge_service
+          - service: ai-tutor-service
+            path: services/ai-tutor-service
+            port: 8087
+            ecr_repo: sagelms/ai-tutor-service
+            flag: ai_tutor_service
+    steps:
+      - name: Check if service should build
+        id: check_build
+        run: |
+          SHOULD_BUILD=false
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            if [ "${{ github.event.inputs.services }}" == "all" ] || [[ "${{ github.event.inputs.services }}" == *"${{ matrix.service }}"* ]]; then
+              SHOULD_BUILD=true
+            fi
+          else
+            if [ "${{ needs.detect.outputs[matrix.flag] }}" == "true" ]; then
+              SHOULD_BUILD=true
+            fi
+          fi
+          echo "should_build=$SHOULD_BUILD" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.check_build.outputs.should_build == 'true'
+
+      - name: Configure AWS credentials via OIDC
+        if: steps.check_build.outputs.should_build == 'true' && env.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        if: steps.check_build.outputs.should_build == 'true' && env.AWS_ROLE_ARN != ''
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set Image Tag
+        if: steps.check_build.outputs.should_build == 'true'
+        id: tag
+        run: |
+          IMAGE_TAG=$(git rev-parse --short HEAD)
+          echo "tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build Docker Image
+        if: steps.check_build.outputs.should_build == 'true'
+        run: |
+          REGISTRY="${{ steps.login-ecr.outputs.registry || 'local' }}"
+          IMAGE_URI="$REGISTRY/${{ matrix.ecr_repo }}"
+          docker build -t "$IMAGE_URI:${{ steps.tag.outputs.tag }}" -t "$IMAGE_URI:latest" "${{ matrix.path }}"
+
+      - name: Scan Image with Trivy
+        if: steps.check_build.outputs.should_build == 'true'
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          image-ref: "${{ steps.login-ecr.outputs.registry || 'local' }}/${{ matrix.ecr_repo }}:${{ steps.tag.outputs.tag }}"
+          format: "table"
+          severity: "CRITICAL,HIGH"
+          exit-code: "0"
+
+      - name: Push to Amazon ECR
+        if: steps.check_build.outputs.should_build == 'true' && env.AWS_ROLE_ARN != ''
+        run: |
+          REGISTRY="${{ steps.login-ecr.outputs.registry }}"
+          IMAGE_URI="$REGISTRY/${{ matrix.ecr_repo }}"
+          docker push "$IMAGE_URI:${{ steps.tag.outputs.tag }}"
+          docker push "$IMAGE_URI:latest"
+
+      - name: Update ECS Service
+        if: steps.check_build.outputs.should_build == 'true' && env.AWS_ROLE_ARN != ''
+        run: |
+          echo "Forcing new deployment on ECS service: ${{ matrix.service }}"
+          aws ecs update-service \
+            --cluster "${{ env.ECS_CLUSTER }}" \
+            --service "${{ matrix.service }}" \
+            --force-new-deployment \
+            --region "${{ env.AWS_REGION }}"
+
+      - name: Wait for ECS Service Stable
+        if: steps.check_build.outputs.should_build == 'true' && env.AWS_ROLE_ARN != ''
+        run: |
+          echo "Waiting for service ${{ matrix.service }} to reach stable state..."
+          aws ecs wait services-stable \
+            --cluster "${{ env.ECS_CLUSTER }}" \
+            --services "${{ matrix.service }}" \
+            --region "${{ env.AWS_REGION }}"

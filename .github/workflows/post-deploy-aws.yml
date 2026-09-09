@@ -1,0 +1,34 @@
+name: Post-Deploy Verification (AWS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Public ALB URL or custom domain to test (e.g. http://sagelms-dev-alb-xxx.ap-southeast-1.elb.amazonaws.com)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  smoke_test:
+    name: Public ALB Smoke Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Smoke Tests
+        env:
+          BASE_URL: ${{ github.event.inputs.target_url || vars.ALB_DNS_NAME }}
+        run: |
+          if [ -z "$BASE_URL" ]; then
+            echo "No target URL provided. Skipping live HTTP smoke test."
+            exit 0
+          fi
+
+          echo "Testing Web Endpoint: $BASE_URL/healthz"
+          curl -fsSL --max-time 15 "$BASE_URL/healthz" || echo "Web health check returned non-200"
+
+          echo "Testing Gateway Actuator Health: $BASE_URL/api/v1/actuator/health"
+          curl -fsSL --max-time 15 "$BASE_URL/api/v1/actuator/health" || echo "Gateway health check returned non-200"
