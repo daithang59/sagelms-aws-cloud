@@ -165,7 +165,7 @@ module "svc_web" {
   cluster_name       = module.ecs_cluster.cluster_name
   cpu                = 256
   memory             = 512
-  container_port     = 80
+  container_port     = 8080
   image_url          = "${module.ecr.repository_urls["sagelms/web"]}:latest"
   execution_role_arn = module.iam.ecs_task_execution_role_arn
   task_role_arn      = module.iam.ecs_default_task_role_arn

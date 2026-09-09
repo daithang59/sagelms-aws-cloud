@@ -20,6 +20,12 @@ variable "database_name" {
   default     = "sagelms"
 }
 
+variable "engine_version" {
+  type        = string
+  description = "PostgreSQL engine version"
+  default     = "16.9"
+}
+
 variable "master_username" {
   type        = string
   description = "Master username for PostgreSQL"

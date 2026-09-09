@@ -48,7 +48,7 @@ resource "aws_lb_target_group" "gateway" {
 
   health_check {
     enabled             = true
-    path                = "/api/v1/actuator/health"
+    path                = "/actuator/health"
     port                = "traffic-port"
     protocol            = "HTTP"
     interval            = 30
