@@ -1,4 +1,5 @@
 -- Quick checks for the SageLMS core development seed.
+SET search_path TO "$user", public, assessment, auth, course, content, challenge;
 
 SELECT 'auth.users' AS table_name, COUNT(*) AS row_count
 FROM auth.users

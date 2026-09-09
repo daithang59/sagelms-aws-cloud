@@ -12,7 +12,15 @@
 
 BEGIN;
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+DO $$
+BEGIN
+    ALTER EXTENSION pgcrypto SET SCHEMA public;
+EXCEPTION WHEN OTHERS THEN
+    NULL;
+END $$;
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA public;
+SET search_path TO "$user", public, assessment, auth, course, content, challenge;
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE SCHEMA IF NOT EXISTS course;
 CREATE SCHEMA IF NOT EXISTS content;
