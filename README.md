@@ -1,244 +1,322 @@
-# SageLMS — Cloud-Native Learning Platform on AWS
+# SageLMS — Enterprise Cloud-Native Learning Platform on AWS
 
 [![CI (PR)](https://github.com/daithang59/sagelms-aws-cloud/actions/workflows/ci-pr.yml/badge.svg)](https://github.com/daithang59/sagelms-aws-cloud/actions/workflows/ci-pr.yml)
 [![OpenTofu Infra Plan](https://github.com/daithang59/sagelms-aws-cloud/actions/workflows/infra-plan-aws.yml/badge.svg)](https://github.com/daithang59/sagelms-aws-cloud/actions/workflows/infra-plan-aws.yml)
-[![CD to ECS](https://github.com/daithang59/sagelms-aws-cloud/actions/workflows/cd-aws.yml/badge.svg)](https://github.com/daithang59/sagelms-aws-cloud/actions/workflows/cd-aws.yml)
+[![CD to AWS ECS](https://github.com/daithang59/sagelms-aws-cloud/actions/workflows/cd-aws.yml/badge.svg)](https://github.com/daithang59/sagelms-aws-cloud/actions/workflows/cd-aws.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![AWS Provider](https://img.shields.io/badge/AWS-ap--southeast--1-orange?logo=amazon-aws)](https://aws.amazon.com/)
+[![IaC: OpenTofu](https://img.shields.io/badge/IaC-OpenTofu%20v1.9-ffda33?logo=opentofu)](https://opentofu.org/)
+[![Domain: sagelms.id.vn](https://img.shields.io/badge/Live-sagelms.id.vn-success?logo=cloudflare)](https://sagelms.id.vn)
 
-> **SageLMS** là nền tảng quản lý học tập trực tuyến (E-Learning) theo kiến trúc **Microservices** hiện đại, tích hợp **AI Tutor** để hỗ trợ hỏi đáp cá nhân hóa theo từng khóa học. Hệ thống được triển khai trên nền tảng **AWS Managed Services** với **Amazon ECS Fargate**, **Application Load Balancer (ALB)**, **ECS Service Connect**, **Amazon RDS for PostgreSQL 16 (+ pgvector)**, **Amazon ElastiCache Redis**, **Amazon S3 (SSE-KMS)**, **AWS Secrets Manager** và quản lý hoàn toàn bằng **OpenTofu IaC** cùng **GitHub Actions OIDC Pipeline**.
+> **SageLMS** là nền tảng quản lý học tập trực tuyến (E-Learning) thế hệ mới được xây dựng theo kiến trúc **Microservices** hiện đại, tích hợp trợ lý **AI Tutor (RAG with Google Gemini)** nhằm hỗ trợ hỏi đáp và cá nhân hóa lộ trình học. Toàn bộ hệ sinh thái được triển khai trên nền tảng **AWS Managed Services** với độ sẵn sàng cao (High Availability), bảo mật đa tầng (Defense-in-Depth), tự động hóa CI/CD qua **GitHub Actions OIDC** và quản lý hoàn toàn bằng mã nguồn hạ tầng **OpenTofu (IaC)**.
 
 ---
 
-## 1. Kiến trúc Tổng quan trên AWS
+## 🌐 Public Endpoints & Live Demo
 
-```text
-                                GitHub
-                                   │
-                    ┌──────────────┴──────────────┐
-                    │                             │
-              CI / Security                  OpenTofu IaC
-                    │                             │
-          GitHub Actions OIDC                     │
-                    │                             │
-                    ▼                             ▼
-               Amazon ECR                 AWS Infrastructure
-                    │
-                    ▼
-               ECS Deploy
-                    │
-                    ▼
-                 Internet
-                    │
-              HTTP / HTTPS :80
-                    │
-        Application Load Balancer
-         ┌──────────┴──────────┐
-         ▼                     ▼
-    /healthz, /*           /api/v1/*
-         │                     │
-    Web Target           Gateway Target
-         │                     │
-  ┌──────┴─────────────────────┴─────────────────────────────────────┐
-  │                           AWS VPC                                │
-  │                                                                  │
-  │  Public Subnets (AZ A / AZ B)                                    │
-  │  -------------------------------------------------------------   │
-  │  ALB, NAT Gateway, Internet Gateway                              │
-  │                                                                  │
-  │  Private App Subnets (AZ A / AZ B)                               │
-  │  -------------------------------------------------------------   │
-  │  Amazon ECS Fargate Cluster                                      │
-  │                                                                  │
-  │    Web Service        Gateway Service                            │
-  │                             │                                    │
-  │                  ECS Service Connect (sagelms.local)             │
-  │                             │                                    │
-  │       ┌──────────┬──────────┴──────────┬──────────┐              │
-  │       ▼          ▼                     ▼          ▼              │
-  │      Auth     Course                Content    Progress          │
-  │     :8081     :8082                  :8083      :8084            │
-  │       │          │                     │                         │
-  │  Assessment  Challenge              AI Tutor                     │
-  │     :8085     :8086                  :8087                       │
-  │                                                                  │
-  │  Private Data Subnets (AZ A / AZ B)                              │
-  │  -------------------------------------------------------------   │
-  │  Amazon RDS PostgreSQL 16         Amazon ElastiCache             │
-  │  (+ pgvector extension)           (Redis 7.1)                    │
-  │                                                                  │
-  └─────────────────────────────┬────────────────────────────────────┘
-                                │
-               ┌────────────────┼────────────────┐
-               ▼                ▼                ▼
-        Secrets Manager      S3 + KMS        CloudWatch
-         (Credentials)     (Materials)    (Logs, Alarms, Dash)
+| Dịch vụ | URL Trực tiếp | Ghi chú Bảo mật / Tính năng |
+|---|---|---|
+| **Web Application (SPA)** | [https://sagelms.id.vn](https://sagelms.id.vn) | Cloudflare CDN + SSL Full (strict) + AWS ACM |
+| **API Gateway** | [https://sagelms.id.vn/api/v1](https://sagelms.id.vn/api/v1) | Spring Cloud Gateway, JWT Auth Guard |
+| **ALB Endpoint** | `https://sagelms-dev-alb-1733302261.ap-southeast-1.elb.amazonaws.com` | AWS ALB HTTPS (TLS 1.3 / 1.2) |
+| **Health Check** | [https://sagelms.id.vn/healthz](https://sagelms.id.vn/healthz) | Trả về HTTP 200 (Active Target Health) |
+| **CloudWatch Dashboard** | [AWS CloudWatch Operations](https://ap-southeast-1.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-1#dashboards:name=sagelms-dev-operations) | Giám sát Request, 5XX, Latency, CPU/RAM |
+
+### 🔑 Tài khoản Demo (Đã seed sẵn trong CSDL)
+- **Quản trị viên (Admin):** `admin@sagelms.edu.vn` | Mật khẩu: `Password123!`
+- **Giảng viên (Instructor):** `instructor@sagelms.edu.vn` | Mật khẩu: `Password123!`
+- **Học viên (Student):** `student@sagelms.edu.vn` | Mật khẩu: `Password123!`
+
+---
+
+## 🏛️ 1. Kiến trúc Tổng thể (Architecture Diagram)
+
+Hệ thống kết hợp 3 trụ cột chính: **CI/CD Pipeline Tự động**, **Lớp Biên & Bảo mật (Edge / DNS)** và **Hạ tầng Cloud-Native AWS (VPC Multi-AZ)**:
+
+```mermaid
+flowchart TB
+    %% ==========================================
+    %% SUBGRAPH 1: CI/CD PIPELINE
+    %% ==========================================
+    subgraph CICD["🚀 CI/CD Automation Pipeline (GitHub Actions)"]
+        Dev["👨‍💻 Developer\n(Git Push main)"] -->|Trigger push| GHA["GitHub Actions Runner\n(.github/workflows/cd-aws.yml)"]
+        GHA -->|1. AssumeRoleWithWebIdentity| STS["AWS STS\n(GitHub OIDC Role)"]
+        STS -.->|Short-lived Token| GHA
+        GHA -->|2. Docker Build & Multi-stage| Bld["Image Builder"]
+        Bld -->|3. Vulnerability Scan| Trivy["Trivy Security Scanner\n(Severity: HIGH,CRITICAL)"]
+        Trivy -->|4. Push Image| ECR["Amazon ECR\n(9 Repositories)"]
+        GHA -->|5. Deploy & Update Service| ECS_Deploy["Amazon ECS Service\n(Fargate Rolling Update)"]
+    end
+
+    %% ==========================================
+    %% SUBGRAPH 2: EDGE & NETWORK
+    %% ==========================================
+    subgraph Edge["🌍 Edge Layer & Global DNS"]
+        Client["📱 End-Users / Browsers"]
+        CF["Cloudflare Edge Network\n- DNS CNAME Flattening (@)\n- Proxy & DDoS Protection\n- Full (strict) SSL/TLS"]
+        Client -->|HTTPS :443| CF
+        Client -.->|HTTP :80| CF
+    end
+
+    %% ==========================================
+    %% SUBGRAPH 3: AWS CLOUD INFRASTRUCTURE
+    %% ==========================================
+    subgraph AWS["☁️ AWS Cloud (Region: ap-southeast-1 / Singapore)"]
+        subgraph VPC["VPC: sagelms-dev-vpc (10.0.0.0/16)"]
+            
+            %% Public Subnets
+            subgraph PublicSubnets["🌐 Public Subnets (AZ-1a & AZ-1b)"]
+                IGW["Internet Gateway"]
+                NAT["NAT Gateway\n(Elastic IP)"]
+                ALB["Application Load Balancer (ALB)\n- HTTPS :443 (ACM Certificate)\n- HTTP :80 (301 Redirect -> HTTPS)"]
+            end
+
+            %% Private App Subnets
+            subgraph PrivateApp["🔒 Private App Subnets (AZ-1a & AZ-1b)"]
+                subgraph ECS_Cluster["Amazon ECS Cluster: sagelms-dev-ecs (AWS Fargate)"]
+                    Web["🖥️ Web SPA\n(React 18 + Nginx)\nPort: 8080"]
+                    Gateway["🚪 API Gateway\n(Spring Cloud Gateway)\nPort: 8080"]
+                    
+                    subgraph SC["ECS Service Connect (Namespace: sagelms.local)"]
+                        Auth["🔐 Auth Service\n(Port: 8081)"]
+                        Course["📚 Course Service\n(Port: 8082)"]
+                        Content["📁 Content Service\n(Port: 8083)"]
+                        Progress["📈 Progress Service\n(Port: 8084)"]
+                        Assess["📝 Assessment Service\n(Port: 8085)"]
+                        Challenge["💻 Challenge Service\n(Port: 8086)"]
+                        AI["🤖 AI Tutor Service\n(FastAPI + Gemini RAG)\nPort: 8087"]
+                    end
+                end
+            end
+
+            %% Private Data Subnets
+            subgraph PrivateData["🗄️ Private Data Subnets (AZ-1a & AZ-1b)"]
+                RDS[("🐘 Amazon RDS PostgreSQL 16.13\n(+ pgvector extension)\nPort: 5432")]
+                Redis[("⚡ Amazon ElastiCache\n(Redis 7.1 Cluster)\nPort: 6379")]
+            end
+        end
+
+        %% Managed Cloud Services
+        subgraph AWS_Services["🛡️ AWS Managed & Security Services"]
+            S3["🪣 Amazon S3\n(sagelms-dev-materials)\nPrivate Bucket"]
+            KMS["🔑 AWS KMS\n(Customer Managed Key)\nSSE-KMS Encryption"]
+            Secrets["🤫 AWS Secrets Manager\n(JWT, DB, API Keys)"]
+            CW["📊 Amazon CloudWatch\n- Log Groups (/ecs/...)\n- Metric Alarms (5XX, CPU, Health)\n- Operations Dashboard"]
+            ACM["📜 AWS Certificate Manager (ACM)\n(sagelms.id.vn)"]
+        end
+    end
+
+    %% Traffic Routing
+    CF -->|HTTPS Traffic| ALB
+    ACM -.->|TLS Certificate| ALB
+    ALB -->|Path: /, /healthz, /assets/*| Web
+    ALB -->|Path: /api/v1/*| Gateway
+    
+    %% Internal Service Connect Communication
+    Gateway -->|HTTP sagelms.local| Auth
+    Gateway -->|HTTP sagelms.local| Course
+    Gateway -->|HTTP sagelms.local| Content
+    Gateway -->|HTTP sagelms.local| Progress
+    Gateway -->|HTTP sagelms.local| Assess
+    Gateway -->|HTTP sagelms.local| Challenge
+    Gateway -->|HTTP sagelms.local| AI
+
+    %% Data Connections
+    Auth & Course & Progress & Assess & Challenge -->|Read/Write 5432| RDS
+    Gateway & Auth -->|Cache/Token 6379| Redis
+    Content -->|Upload Documents| S3
+    S3 -.->|SSE-KMS Encryption| KMS
+    
+    %% Security & Config Injections
+    Secrets -.->|Inject at runtime| Gateway & Auth & AI
+    PrivateApp -->|Outbound traffic / External API| NAT --> IGW
+    AI -->|Gemini API Query via NAT| ExtAI["🌐 Google Gemini API"]
+
+    %% Deploy Connection
+    ECS_Deploy -.->|Update Tasks| ECS_Cluster
+    ECR -.->|Pull Images| ECS_Cluster
+    ECS_Cluster -.->|Stdout/Stderr| CW
 ```
 
 ---
 
-## 2. Bảng Microservices & Runtimes
+## 🧩 2. Danh mục Microservices & Ngăn xếp Công nghệ
 
-| Thành phần | Đường dẫn | Port | Công nghệ | Nhiệm vụ chính |
+Hệ thống được chia nhỏ thành 9 dịch vụ độc lập tuân thủ nguyên tắc Single Responsibility:
+
+| Microservice | Thư mục | Port | Công nghệ | Nhiệm vụ nghiệp vụ chính |
 |---|---|---:|---|---|
-| **Web SPA** | `apps/web` | `80` | React 18, Vite, Tailwind CSS, Nginx | Giao diện người dùng (Học viên, Giảng viên, Admin) |
-| **API Gateway** | `services/gateway` | `8080` | Spring Cloud Gateway, Java 17 | Điểm vào duy nhất cho API, routing, JWT, RBAC |
-| **Auth Service** | `services/auth-service` | `8081` | Spring Boot 3, PostgreSQL | Đăng ký, đăng nhập, JWT token, quản lý user/roles |
-| **Course Service** | `services/course-service` | `8082` | Spring Boot 3, PostgreSQL | Quản lý khóa học, giảng viên, lớp học, enrollment |
-| **Content Service** | `services/content-service` | `8083` | Spring Boot 3, Amazon S3 | Quản lý bài học, upload tài liệu PDF lên S3 (SSE-KMS) |
-| **Progress Service** | `services/progress-service` | `8084` | Spring Boot 3, PostgreSQL | Theo dõi tiến độ hoàn thành bài học của học viên |
-| **Assessment Service** | `services/assessment-service` | `8085` | Spring Boot 3, PostgreSQL | Quản lý đề thi, câu hỏi trắc nghiệm, chấm điểm tự động |
-| **Challenge Service** | `services/challenge-service` | `8086` | Spring Boot 3, PostgreSQL | Quản lý thử thách thực hành, bài tập code |
-| **AI Tutor Service** | `services/ai-tutor-service` | `8087` | FastAPI, Python 3.11, LangChain | Chatbot RAG giải đáp thắc mắc bài giảng qua Gemini |
-| **Worker** | `services/worker` | - | Spring Boot 3, Redis | Xử lý các tác vụ nền định kỳ |
+| **Web SPA** | `apps/web` | `8080` | React 18, Vite, Tailwind CSS, Nginx | Giao diện người dùng (Học viên, Giảng viên, Quản trị viên). |
+| **API Gateway** | `services/gateway` | `8080` | Spring Cloud Gateway, Java 17 | Cổng vào duy nhất cho API, rate-limiting, JWT authentication guard. |
+| **Auth Service** | `services/auth-service` | `8081` | Spring Boot 3, Java 17, PostgreSQL | Quản lý đăng ký, đăng nhập, phát hành JWT token, phân quyền (RBAC). |
+| **Course Service** | `services/course-service` | `8082` | Spring Boot 3, Java 17, PostgreSQL | Quản lý danh mục khóa học, bài học, phân công giảng viên, ghi danh. |
+| **Content Service** | `services/content-service` | `8083` | Spring Boot 3, Amazon S3, KMS | Xử lý tài liệu học tập, upload file PDF bảo mật lên S3 với mã hóa SSE-KMS. |
+| **Progress Service** | `services/progress-service` | `8084` | Spring Boot 3, Java 17, PostgreSQL | Theo dõi tiến độ học tập của học viên, đánh dấu bài học hoàn thành. |
+| **Assessment Service** | `services/assessment-service` | `8085` | Spring Boot 3, Java 17, PostgreSQL | Quản lý ngân hàng câu hỏi, bài kiểm tra trắc nghiệm, chấm điểm tự động. |
+| **Challenge Service** | `services/challenge-service` | `8086` | Spring Boot 3, Java 17, PostgreSQL | Quản lý bài tập thực hành, thử thách lập trình, nộp bài kiểm thử. |
+| **AI Tutor Service** | `services/ai-tutor-service` | `8087` | FastAPI, Python 3.11, LangChain, Gemini | Trợ lý ảo RAG hỏi đáp dựa trên nội dung tài liệu khóa học qua Gemini API. |
 
 ---
 
-## 3. Các Quyết định Kỹ thuật (Architectural Decisions)
+## ⚙️ 3. Các Quyết định Kiến trúc Trọng yếu (Key Architectural Decisions)
 
-1. **Amazon ECS Fargate:**
-   - Sử dụng mô hình Serverless Container (`awsvpc` network mode), không tốn chi phí và công sức quản lý Kubernetes node pools.
-   - Hỗ trợ rolling deployment không downtime (`minimumHealthyPercent = 50`, `maximumPercent = 200`).
-2. **ECS Service Connect (`sagelms.local`):**
-   - Service discovery nội bộ cấp VPC, Gateway gọi các microservice qua DNS alias (`auth-service:8081`, `course-service:8082`...) mà không cần quản lý private IPs hay CoreDNS.
-3. **Security Groups Phân cấp (Defense-in-Depth):**
-   - **ALB SG:** Chỉ mở port 80/443 ra Internet (`0.0.0.0/0`).
-   - **ECS SG:** Chỉ nhận traffic HTTP từ ALB SG (cho Web & Gateway) và nội bộ giữa các microservices.
-   - **RDS & Redis SGs:** **CHỈ** cho phép kết nối từ ECS SG trên port 5432 & 6379, hoàn toàn không có public endpoint.
-4. **Bảo mật & Quản lý Secret (Least Privilege):**
-   - Không sử dụng AWS Access Key tĩnh. Toàn bộ CI/CD kết nối qua **GitHub Actions OIDC Provider**.
-   - **ECS Task Execution Role:** Dành cho ECS Agent kéo image từ ECR, gửi logs ra CloudWatch và inject secrets từ AWS Secrets Manager vào container environment.
-   - **ECS Task Roles:** Cấp riêng cho từng service. Chỉ `content-service` có quyền đọc/ghi bucket S3 và sử dụng KMS key.
-5. **Amazon S3 & KMS:**
-   - Tài liệu học liệu được lưu trữ trên S3 với mã hóa **SSE-KMS** thông qua Customer Managed Key (CMK) với key rotation tự động.
-   - `content-service` hỗ trợ `StorageService` abstraction: Chạy `local` (lưu file cục bộ khi dev Docker Compose) và `s3` (khi chạy trên AWS).
-6. **Observability Toàn diện (CloudWatch):**
-   - Tập trung toàn bộ stdout/stderr logs của 9 service về CloudWatch Log Groups.
-   - 3 Alarms chủ động: ALB 5XX rate cao, ALB Unhealthy Target, ECS High CPU.
-   - CloudWatch Operations Dashboard hiển thị trực quan lưu lượng, độ trễ và tài nguyên.
+### 1. Hạ tầng Serverless Container (AWS Fargate)
+- Không cần quản trị EC2 VMs hay bảo trì Kubernetes node pools, giảm thiểu gánh nặng vận hành.
+- Cấu hình mạng `awsvpc`: Mỗi task sở hữu Elastic Network Interface (ENI) và Private IP riêng trong mạng VPC, tăng cường cô lập bảo mật.
+- Hỗ trợ **Rolling Updates** không gián đoạn dịch vụ (`minimumHealthyPercent = 50%`, `maximumPercent = 200%`).
+
+### 2. Định tuyến Nội bộ qua ECS Service Connect (`sagelms.local`)
+- Thay thế hoàn toàn mô hình Internal Load Balancer tốn kém.
+- Các microservice giao tiếp với nhau bằng tên miền logic ngắn gọn: `auth-service:8081`, `course-service:8082`, v.v. thông qua Service Discovery cấp VPC (AWS Cloud Map).
+
+### 3. Bảo mật Đa tầng (Defense-in-Depth)
+- **Phân tách 3 lớp mạng Subnet:**
+  - `Public Subnets`: Chỉ đặt Application Load Balancer và NAT Gateway.
+  - `Private App Subnets`: Toàn bộ 9 microservices chạy hoàn toàn trong mạng kín, không thể truy cập trực tiếp từ Internet.
+  - `Private Data Subnets`: Cơ sở dữ liệu RDS và ElastiCache được bảo vệ ở lớp sâu nhất, chỉ chấp nhận kết nối từ Security Group của ECS Tasks.
+- **Zero Static Credentials (IAM OIDC Provider):**
+  - Không lưu bất kỳ `AWS_ACCESS_KEY_ID` hay `AWS_SECRET_ACCESS_KEY` dài hạn nào trên GitHub Secrets.
+  - GitHub Actions xác thực thông qua **OIDC Federation Token** với AWS STS, tự động cấp quyền tạm thời (Short-lived token) để deploy.
+- **Mã hóa Dữ liệu (Encryption Everywhere):**
+  - Dữ liệu tĩnh (Data-at-Rest): S3 Bucket được mã hóa bởi Customer Managed Key (CMK) với **AWS KMS**; RDS PostgreSQL và ElastiCache đều bật mã hóa lưu trữ.
+  - Dữ liệu truyền tải (Data-in-Transit): Bắt buộc HTTPS/TLS 1.3 qua ACM Certificate và Cloudflare Edge.
+
+### 4. Cơ sở dữ liệu Chuẩn Production
+- **Amazon RDS PostgreSQL 16.13** (đã nâng cấp giải quyết dứt điểm cảnh báo deprecation 16.9 của AWS).
+- Tích hợp extension **`pgvector`** sẵn sàng cho việc lưu trữ embeddings phục vụ tìm kiếm ngữ nghĩa của AI Tutor.
+- Đã nạp sẵn bộ dữ liệu khởi tạo (Seed Data): 28 khóa học, 126 bài giảng, 12 người dùng phân quyền đầy đủ.
+
+### 5. Khả năng Quan sát Toàn diện (Observability)
+- Toàn bộ logs ứng dụng được đẩy tự động vào **CloudWatch Log Groups** với thời gian lưu trữ 14 ngày.
+- 3 Alarms chủ động theo dõi: Lỗi ALB 5XX, số lượng Unhealthy Hosts, ngưỡng ECS CPU > 85%.
+- **CloudWatch Operations Dashboard** cung cấp góc nhìn toàn cảnh về hiệu năng và lưu lượng thực tế.
 
 ---
 
-## 4. Cấu trúc Thư mục Dự án
+## 🔄 4. Quy trình Tự Động Hóa CI/CD (GitHub Actions)
+
+Mỗi khi mã nguồn được đẩy lên nhánh `main`, luồng triển khai diễn ra hoàn toàn tự động:
+
+```text
+[Code Push (main)]
+       │
+       ▼
+[Detect Changed Service] ─── (Chỉ build những service có commit thay đổi)
+       │
+       ▼
+[AWS OIDC Authentication] ── (Assume IAM Role không dùng access key)
+       │
+       ▼
+[Docker Multi-Stage Build] ─ (Tối ưu kích thước image, strip build tools)
+       │
+       ▼
+[Trivy Vulnerability Scan] ── (Quét CVE HIGH/CRITICAL trước khi release)
+       │
+       ▼
+[Push to Amazon ECR] ─────── (Đẩy image gắn tag commit SHA & latest)
+       │
+       ▼
+[ECS Rolling Deployment] ─── (Cập nhật Task Definition, thay thế task mượt mà)
+       │
+       ▼
+[Post-Deploy Verification] ── (Chạy Smoke Test kiểm tra sức khỏe hệ thống)
+```
+
+---
+
+## 📂 5. Cấu trúc Thư mục Dự án (Directory Layout)
 
 ```text
 sagelms-aws-cloud/
 ├── apps/
-│   └── web/                     # React 18 SPA Frontend (Nginx container)
-├── services/                    # 9 Microservices nghiệp vụ
-│   ├── gateway/                 # Spring Cloud Gateway
-│   ├── auth-service/            # Auth & User Service
-│   ├── course-service/          # Course Management
-│   ├── content-service/         # Content & S3 Storage Adapter
-│   ├── progress-service/        # Progress Tracking
-│   ├── assessment-service/      # Quizzes & Assessments
-│   ├── challenge-service/       # Challenges & Practices
-│   ├── ai-tutor-service/        # FastAPI RAG AI Tutor
-│   └── worker/                  # Background Worker
+│   └── web/                         # Frontend React 18 SPA (Vite + Tailwind + Nginx)
+├── services/                        # 9 Microservices Backend
+│   ├── gateway/                     # Spring Cloud Gateway (Port 8080)
+│   ├── auth-service/                # Authentication & User Management (Port 8081)
+│   ├── course-service/              # Courses & Enrollment Management (Port 8082)
+│   ├── content-service/             # Lessons & S3 Storage Adapter (Port 8083)
+│   ├── progress-service/            # Learning Progress Tracker (Port 8084)
+│   ├── assessment-service/          # Quizzes & Assessments (Port 8085)
+│   ├── challenge-service/           # Coding Challenges (Port 8086)
+│   ├── ai-tutor-service/            # AI Tutor RAG with Gemini (Port 8087)
+│   └── worker/                      # Background Tasks Worker
 ├── infra/
 │   ├── aws/
-│   │   └── opentofu/
-│   │       ├── bootstrap/       # Remote state S3 bucket & DynamoDB lock table
-│   │       ├── modules/         # 14 Reusable OpenTofu Modules
-│   │       │   ├── network/     # VPC 2 AZs, Subnets, NAT, IGW, Route Tables
-│   │       │   ├── security/    # Security Groups
-│   │       │   ├── kms/         # Customer Managed Key (SSE-KMS)
-│   │       │   ├── s3/          # S3 Materials Bucket (Encrypted)
-│   │       │   ├── secrets/     # AWS Secrets Manager
-│   │       │   ├── iam/         # GitHub OIDC + ECS Roles
-│   │       │   ├── rds/         # RDS PostgreSQL 16 + pgvector
-│   │       │   ├── elasticache/ # ElastiCache Redis 7
-│   │       │   ├── ecr/         # 9 ECR Repositories
-│   │       │   ├── ecs-cluster/ # ECS Fargate Cluster
-│   │       │   ├── service-connect/ # Service Connect Namespace
-│   │       │   ├── alb/         # Application Load Balancer & Target Groups
-│   │       │   ├── ecs-service/ # Reusable ECS Task Definition & Service
-│   │       │   └── monitoring/  # CloudWatch Logs, Alarms & Dashboard
-│   │       └── envs/
-│   │           └── dev/         # Root Dev Environment Orchestration
-│   ├── database/                # SQL Schema & Seed Data (PostgreSQL 16)
-│   └── docker/                  # Docker Compose cho Local Baseline
+│   │   └── opentofu/                # Mã nguồn Hạ tầng OpenTofu (IaC)
+│   │       ├── bootstrap/           # Khởi tạo S3 Remote State & DynamoDB Locks
+│   │       ├── modules/             # 14 Reusable Modules (network, alb, ecs, rds...)
+│   │       └── envs/dev/            # Orchestration môi trường Dev hoàn chỉnh
+│   ├── database/                    # SQL Flyway migrations & Seed Data scripts
+│   └── docker/                      # Docker Compose phục vụ chạy Local Offline
 ├── scripts/
-│   ├── aws/                     # Scripts verify, smoke test & cost cleanup
-│   └── dev/                     # Scripts hỗ trợ local runner
-├── docs/
-│   ├── architecture/            # Tài liệu chi tiết về VPC, IAM, Service Connect
-│   └── runbooks/                # Hướng dẫn xử lý sự cố & Rollback
-└── .github/
-    └── workflows/
-        ├── ci-pr.yml            # CI validation PR (Unit test, Gitleaks, Checkov)
-        ├── cd-aws.yml           # CD deploy ECS qua GitHub OIDC & ECR
-        ├── infra-plan-aws.yml   # OpenTofu plan/apply workflow
-        └── post-deploy-aws.yml  # Post-deploy smoke test workflow
+│   └── aws/
+│       ├── manage-cost.ps1          # Script Sleep Mode / Start Mode tiết kiệm chi phí
+│       ├── smoke-test.ps1           # Bộ kiểm thử 5/5 kịch bản tích hợp tự động
+│       └── seed-data.ps1            # Script nạp dữ liệu demo vào RDS Fargate
+├── docs/                            # Toàn bộ tài liệu kỹ thuật & Nhật ký triển khai
+│   ├── aws/
+│   │   ├── PHASE_2_PRODUCTION_PLAN.md                     # Kế hoạch Production Phase 2
+│   │   ├── DEPLOYMENT_CHRONICLE_AND_CONSOLE_GUIDE.md      # Cẩm nang bảng điều khiển AWS
+│   │   ├── ENGINEERING_CHRONICLE_LESSONS_LEARNED.md       # Bài học kỹ thuật & Xử lý lỗi
+│   │   └── COST_OPTIMIZATION_AND_RESOURCE_SCHEDULING.md   # Hướng dẫn tối ưu chi phí
+└── .github/workflows/               # GitHub Actions CI/CD Pipelines
+    ├── cd-aws.yml                   # Pipeline CD deploy ECR & ECS Fargate
+    ├── ci-pr.yml                    # Pipeline CI kiểm tra PR (Gitleaks, Tests)
+    └── infra-plan-aws.yml           # Pipeline OpenTofu Plan & Validation
 ```
 
 ---
 
-## 5. Hướng dẫn Khởi chạy Local Baseline
+## 🚀 6. Hướng dẫn Khởi chạy & Vận hành
 
-Để chạy và kiểm thử toàn bộ hệ sinh thái SageLMS trên máy cá nhân mà không cần tài khoản AWS:
-
+### 6.1 Chạy Thử nghiệm Cục bộ (Local Offline với Docker Compose)
+Nếu không có tài khoản AWS, bạn vẫn có thể khởi động toàn bộ hệ thống trên máy cá nhân:
 ```bash
 # 1. Khởi động PostgreSQL 16 (pgvector) và Redis 7
 docker compose -f infra/docker/docker-compose.yml up -d postgres redis
 
-# 2. Kiểm tra container đã healthy
-docker compose -f infra/docker/docker-compose.yml ps
-
-# 3. Khởi chạy các service nghiệp vụ (ví dụ: Content Service)
-cd services/content-service
+# 2. Khởi chạy một service bất kỳ (ví dụ: Auth Service)
+cd services/auth-service
 ./mvnw spring-boot:run
 ```
 
----
-
-## 6. Hướng dẫn Triển khai AWS với OpenTofu
-
-### Bước 1: Khởi tạo Remote State (Chạy 1 lần)
-```bash
+### 6.2 Triển khai lên AWS bằng OpenTofu
+```powershell
+# Bước 1: Khởi tạo Remote State (Chỉ chạy 1 lần đầu)
 cd infra/aws/opentofu/bootstrap
-tofu init
-tofu apply
-```
+tofu init && tofu apply -auto-approve
 
-### Bước 2: Triển khai Môi trường Dev
-```bash
+# Bước 2: Triển khai toàn bộ hạ tầng Dev
 cd ../envs/dev
-
-# Khởi tạo OpenTofu
 tofu init
-
-# Xem trước kế hoạch triển khai
 tofu plan
-
-# Áp dụng lên AWS
-tofu apply
+tofu apply -auto-approve
 ```
 
-Sau khi hoàn tất, OpenTofu sẽ xuất ra địa chỉ Public DNS của ALB (ví dụ: `sagelms-dev-alb-xxx.ap-southeast-1.elb.amazonaws.com`).
+### 6.3 Kiểm thử Hệ thống (Smoke Test)
+Kiểm tra sức khỏe 5/5 kịch bản thực tế trên domain thật:
+```powershell
+.\scripts\aws\smoke-test.ps1 -BaseUrl "https://sagelms.id.vn"
+```
 
 ---
 
-## 7. Kiểm thử & Vận hành (Verification & Runbooks)
+## 💰 7. Quản lý Chi phí Thông minh (Cost Optimization Protocol)
 
-1. **Smoke Test ALB Public:**
-   ```bash
-   ./scripts/aws/smoke-test.sh <ALB_DNS_NAME>
-   ```
-2. **Kiểm tra trạng thái 9 ECS Services:**
-   ```bash
-   ./scripts/aws/verify-ecs.sh sagelms-dev-ecs
-   ```
-3. **Kiểm tra mã hóa S3 & Public Access Block:**
-   ```bash
-   ./scripts/aws/verify-s3.sh <S3_BUCKET_NAME>
-   ```
-4. **Kiểm soát chi phí & Dọn dẹp tài nguyên (Cost Control):**
-   ```bash
-   ./scripts/aws/cleanup-check.sh sagelms-dev
-   ```
-   Xem runbook rollback tại [docs/runbooks/rollback.md](./docs/runbooks/rollback.md).
+Để tránh phát sinh chi phí điện toán đám mây ngoài giờ làm việc, dự án được tích hợp sẵn công cụ đưa hệ thống vào **Chế độ Ngủ (Sleep Mode)**:
+
+```powershell
+# Cho hệ thống đi ngủ (Scale 9 ECS tasks về 0, tạm dừng RDS PostgreSQL) -> Tiết kiệm 60-70% chi phí
+.\scripts\aws\manage-cost.ps1 -Action stop
+
+# Đánh thức hệ thống dậy (Khởi động lại RDS và 9 ECS tasks) -> Sẵn sàng hoạt động trong 2-3 phút
+.\scripts\aws\manage-cost.ps1 -Action start
+
+# Kiểm tra trạng thái hiện tại của tài nguyên
+.\scripts\aws\manage-cost.ps1 -Action status
+```
 
 ---
 
-## 8. License
-
-Dự án phát hành theo giấy phép [MIT License](./LICENSE).
+## 📄 8. Giấy phép (License)
+Dự án được phát hành theo giấy phép mã nguồn mở [MIT License](LICENSE).
