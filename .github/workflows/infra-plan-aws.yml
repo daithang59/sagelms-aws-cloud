@@ -66,7 +66,7 @@ jobs:
   plan:
     name: OpenTofu Remote Plan
     needs: [validate, checkov]
-    if: github.event_name == 'workflow_dispatch' && vars.AWS_GITHUB_DEPLOY_ROLE_ARN != ''
+    if: github.event_name == 'workflow_dispatch' && (vars.AWS_GITHUB_DEPLOY_ROLE_ARN != '' || secrets.AWS_ROLE_TO_ASSUME != '' || vars.AWS_ROLE_TO_ASSUME != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -74,7 +74,7 @@ jobs:
       - name: Configure AWS credentials via OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_GITHUB_INFRA_ROLE_ARN || vars.AWS_GITHUB_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ vars.AWS_GITHUB_INFRA_ROLE_ARN || vars.AWS_GITHUB_DEPLOY_ROLE_ARN || secrets.AWS_ROLE_TO_ASSUME || vars.AWS_ROLE_TO_ASSUME }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Setup OpenTofu

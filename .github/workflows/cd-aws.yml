@@ -25,9 +25,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
-  AWS_ROLE_ARN: ${{ vars.AWS_GITHUB_DEPLOY_ROLE_ARN }}
-  ECS_CLUSTER: ${{ vars.ECS_CLUSTER_NAME || 'sagelms-dev-ecs' }}
+  AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'ap-southeast-1' }}
+  AWS_ROLE_ARN: ${{ vars.AWS_GITHUB_DEPLOY_ROLE_ARN || secrets.AWS_GITHUB_DEPLOY_ROLE_ARN || secrets.AWS_ROLE_TO_ASSUME || vars.AWS_ROLE_TO_ASSUME }}
+  ECS_CLUSTER: ${{ vars.ECS_CLUSTER_NAME || secrets.ECS_CLUSTER_NAME || 'sagelms-dev-ecs' }}
 
 jobs:
   detect:
