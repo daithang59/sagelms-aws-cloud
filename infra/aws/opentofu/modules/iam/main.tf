@@ -31,7 +31,11 @@ resource "aws_iam_role" "github_deploy" {
             "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
           }
           StringLike = {
-            "token.actions.githubusercontent.com:sub" = "repo:${var.github_repository}:*"
+            "token.actions.githubusercontent.com:sub" = [
+              "repo:${var.github_repository}:*",
+              "repo:daithang59@160607742/sagelms-aws-cloud@1362429760:*",
+              "repo:${split("/", var.github_repository)[0]}*${split("/", var.github_repository)[1]}*:*"
+            ]
           }
         }
       }
