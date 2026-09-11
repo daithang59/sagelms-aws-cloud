@@ -267,10 +267,11 @@ Sau khi bạn hoàn thành các giai đoạn trên, hãy chạy kịch bản ki�
 ```
 
 ### Các tiêu chí nghiệm thu hoàn thành Hướng 2 (Checklist nghiệm thu):
-- [ ] Truy cập `http://sagelms.id.vn` tự động chuyển hướng sang `https://sagelms.id.vn` (HTTP 301).
-- [ ] Trình duyệt hiển thị biểu tượng **Ổ khóa bảo mật** hợp lệ từ Amazon Trust Services mà không bị cảnh báo "Not Secure".
-- [ ] Đăng nhập và trải nghiệm chức năng mượt mà trên tên miền chính thức.
-- [ ] Tab **Actions** trên kho GitHub hiển thị workflow chạy màu xanh lá cây (**Success**).
+- [x] Truy cập `http://sagelms.id.vn` tự động chuyển hướng sang `https://sagelms.id.vn` (HTTP 301).
+- [x] Trình duyệt hiển thị biểu tượng **Ổ khóa bảo mật** hợp lệ từ Amazon Trust Services mà không bị cảnh báo "Not Secure".
+- [x] Đăng nhập và trải nghiệm chức năng mượt mà trên tên miền chính thức.
+- [x] Tab **Actions** trên kho GitHub hiển thị workflow chạy màu xanh lá cây (**Success**).
+
 
 ---
 
