@@ -30,7 +30,7 @@ export default function AuthLayout() {
             </div>
             <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-violet-200 backdrop-blur-md">
               <Sparkles className="h-4 w-4 text-violet-300" />
-              Nền tảng học tập thông minh
+              SageLMS AWS Cloud • v0.0.2
             </div>
             <h1 className="text-4xl lg:text-5xl font-bold leading-tight tracking-tight text-white">
               Học tập, giảng dạy <br/> và quản trị tập trung.
