@@ -8,8 +8,7 @@ Chứa các **template** giúp team tạo tài liệu mới một cách thống 
 
 ```
 templates/
-├── service-readme-template.md    ← Template README cho service mới
-└── latex-report-plan-devsecops-sagelms.md ← Khung kế hoạch báo cáo LaTeX cho đồ án DevSecOps
+└── service-readme-template.md    ← Template README cho service mới
 ```
 
 ### `service-readme-template.md`
@@ -24,11 +23,6 @@ Template chuẩn để viết README.md khi tạo microservice mới. Bao gồm 
 - Cách chạy local
 - Cách chạy tests
 - Owner
-
-### `latex-report-plan-devsecops-sagelms.md`
-
-Khung lập báo cáo LaTeX cho đồ án SageLMS DevSecOps Pipeline. Bao gồm cấu trúc thư mục LaTeX,
-bố cục chương, danh sách hình/bảng, mapping evidence từ repo và thứ tự viết báo cáo.
 
 ## Cách sử dụng
 

@@ -42,6 +42,8 @@ nbproject/
 # ========================
 # AI Coding Assistants & Agent Caches
 # ========================
+.agent/
+.agents/
 .agent-memory/
 .claude/
 **/.claude/

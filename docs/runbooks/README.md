@@ -1,75 +1,17 @@
-# 🛠 docs/runbooks — Hướng dẫn vận hành
+# 🛠 docs/runbooks — Hướng Dẫn Vận Hành & Xử Lý Sự Cố (Runbooks)
 
-## Mục đích
+Thư mục chứa các tài liệu hướng dẫn từng bước để phục vụ phát triển, vận hành, kiểm thử và xử lý sự cố trong hệ thống **SageLMS**:
 
-Chứa các **runbook** — hướng dẫn từng bước để xử lý các tình huống vận hành, troubleshooting, và setup.
+## 1. Vận hành Cục bộ & Công cụ Phát triển
+- [`local-dev.md`](./local-dev.md): Hướng dẫn khắc phục sự cố và chạy thử nghiệm môi trường local.
+- [`sonarqube-local.md`](./sonarqube-local.md): Hướng dẫn phân tích chất lượng mã nguồn bằng SonarQube.
+- [`self-hosted-github-runner.md`](./self-hosted-github-runner.md): Hướng dẫn thiết lập và cấu hình GitHub Actions Runner.
+- [`rollback.md`](./rollback.md): Quy trình rollback khi triển khai gặp sự cố.
+- [`secret-manager-values-guide.md`](./secret-manager-values-guide.md): Cẩm nang quản lý giá trị Secret trong AWS Secrets Manager.
 
-## Nội dung hiện tại
-
-```
-runbooks/
-├── local-dev.md                              ← Hướng dẫn troubleshooting local development
-├── sonarqube-local.md                        ← Hướng dẫn chạy SonarQube self-hosted
-├── self-hosted-github-runner.md              ← Hướng dẫn setup GitHub Actions runner
-├── devsecops-cloud-iac-manual-operations.md ← Vận hành thủ công Cloud/IaC DevSecOps
-└── cloudnativepg-foundation-manual-operations.md ← Chạy thủ công CloudNativePG foundation/runtime
-```
-
-### `local-dev.md`
-
-Hướng dẫn khắc phục các lỗi thường gặp khi chạy local:
-- Lỗi kết nối PostgreSQL
-- Port bị chiếm
-- Flyway migration conflict
-- Docker Compose issues
-- Vite dev server errors
-
-### `sonarqube-local.md`
-
-Hướng dẫn chạy SonarQube self-hosted bằng Docker Compose:
-- start/stop/reset bằng script
-- URL và default login
-- lưu ý `vm.max_map_count` trên Linux
-- cách dùng với GitHub Actions và self-hosted runner
-
-### `self-hosted-github-runner.md`
-
-Hướng dẫn tạo, cấu hình và phân label cho self-hosted GitHub Actions runner:
-- setup bằng PowerShell/Bash script
-- gắn label cho PR/build/infra/security
-- chạy runner như service
-- unregister khi không dùng nữa
-
-### `devsecops-cloud-iac-manual-operations.md`
-
-Hướng dẫn vận hành phần Cloud/IaC DevSecOps:
-- Chạy bootstrap và environment bằng OpenTofu
-- Kiểm tra GKE, CloudNativePG backup foundation, Redis, Secret Manager, ESO
-- Tạm dừng để tiết kiệm chi phí
-- Xóa và tạo lại tài nguyên đúng thứ tự
-
-### `cloudnativepg-foundation-manual-operations.md`
-
-Ghi lại lệnh đã chạy khi chuyển từ Cloud SQL sang CloudNativePG, gồm OpenTofu foundation, bật lại node pool, namespace/KSA/ExternalSecret, operator/plugin, Cluster CR, WAL archive và manual backup.
-
-## Runbook phần việc Thắng
-
-Các tài liệu theo phần việc Cloud/DevSecOps của Thắng đã được gom vào
-`docs/thang-cloud-devsecops/`:
-
-- `docs/thang-cloud-devsecops/runbooks/member-1-gcp-github-actions-setup.md`
-- `docs/thang-cloud-devsecops/runbooks/member-1-gcp-usage-guide.md`
-- `docs/thang-cloud-devsecops/runbooks/member-2-gcp-harbor-supply-chain-setup.md`
-- `docs/thang-cloud-devsecops/runbooks/member-2-gcp-usage-guide.md`
-- `docs/thang-cloud-devsecops/runbooks/member-3-gcp-gcloud-setup.md`
-
-## Dự kiến bổ sung
-
-```
-runbooks/
-├── local-dev.md           ← ✅ Hiện có
-├── devsecops-cloud-iac-manual-operations.md ← ✅ Hiện có
-├── db-migration.md        ← Hướng dẫn tạo/chạy database migration
-├── deploy-staging.md      ← Deploy lên staging (K8s)
-└── incident-response.md   ← Quy trình xử lý sự cố
-```
+## 2. Vận hành AWS Cloud Platform (Official Guides)
+Toàn bộ cẩm nang vận hành trên hạ tầng AWS được quản lý chính thức tại thư mục [`docs/aws/`](../aws/):
+- **[Chiến lược Tối ưu Chi phí & Resource Scheduling](../aws/COST_OPTIMIZATION_AND_RESOURCE_SCHEDULING.md)**: Hướng dẫn sử dụng Sleep Mode & Start Mode (`manage-cost.ps1`).
+- **[Cẩm nang Triển khai & Hướng dẫn Console](../aws/DEPLOYMENT_CHRONICLE_AND_CONSOLE_GUIDE.md)**: Hướng dẫn chi tiết kiểm tra 9 microservices trên ECS Fargate, ALB, RDS và CloudWatch.
+- **[Kế hoạch Triển khai Production Phase 2](../aws/PHASE_2_PRODUCTION_PLAN.md)**: Cấu hình tên miền `sagelms.id.vn`, Cloudflare DNS, AWS ACM và CI/CD OIDC.
+- **[Nhật ký Kỹ thuật & Bài học Kinh nghiệm](../aws/ENGINEERING_CHRONICLE_LESSONS_LEARNED.md)**: Tổng hợp các thách thức kỹ thuật và giải pháp xử lý thực tế.
