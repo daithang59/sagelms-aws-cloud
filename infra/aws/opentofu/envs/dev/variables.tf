@@ -21,3 +21,9 @@ variable "github_repository" {
   description = "GitHub repository in format owner/repo for OIDC trust"
   default     = "daithang59/sagelms-aws-cloud"
 }
+
+variable "certificate_arn" {
+  type        = string
+  description = "ACM Certificate ARN for HTTPS listener on ALB"
+  default     = "arn:aws:acm:ap-southeast-1:900069968619:certificate/c2a28e5a-7de1-4fc7-88f2-5d750ea9743f"
+}

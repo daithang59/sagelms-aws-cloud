@@ -24,3 +24,9 @@ variable "tags" {
   description = "Common tags for resources"
   default     = {}
 }
+
+variable "certificate_arn" {
+  type        = string
+  description = "ARN of the ACM SSL/TLS certificate for HTTPS listener"
+  default     = null
+}

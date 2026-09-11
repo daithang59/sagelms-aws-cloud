@@ -23,7 +23,7 @@ variable "database_name" {
 variable "engine_version" {
   type        = string
   description = "PostgreSQL engine version"
-  default     = "16.9"
+  default     = "16.13"
 }
 
 variable "master_username" {
@@ -72,4 +72,10 @@ variable "tags" {
   type        = map(string)
   description = "Common tags for resources"
   default     = {}
+}
+
+variable "apply_immediately" {
+  type        = bool
+  description = "Specifies whether any database modifications are applied immediately, or during the next maintenance window"
+  default     = true
 }

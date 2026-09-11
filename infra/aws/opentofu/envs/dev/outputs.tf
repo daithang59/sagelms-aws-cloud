@@ -5,12 +5,17 @@ output "alb_dns_name" {
 
 output "web_url" {
   description = "Public URL for SageLMS Web Application"
-  value       = "http://${module.alb.alb_dns_name}"
+  value       = var.certificate_arn != null ? "https://${module.alb.alb_dns_name}" : "http://${module.alb.alb_dns_name}"
 }
 
 output "gateway_api_url" {
   description = "Public URL for SageLMS API Gateway"
-  value       = "http://${module.alb.alb_dns_name}/api/v1"
+  value       = var.certificate_arn != null ? "https://${module.alb.alb_dns_name}/api/v1" : "http://${module.alb.alb_dns_name}/api/v1"
+}
+
+output "https_listener_arn" {
+  description = "ARN of the HTTPS listener"
+  value       = module.alb.https_listener_arn
 }
 
 output "rds_endpoint" {

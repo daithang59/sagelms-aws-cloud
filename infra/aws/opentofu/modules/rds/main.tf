@@ -47,6 +47,7 @@ resource "aws_db_instance" "postgres" {
   allow_major_version_upgrade = false
   deletion_protection         = false
   skip_final_snapshot         = true
+  apply_immediately           = var.apply_immediately
 
   tags = merge(var.tags, {
     Name = "${var.name_prefix}-rds"

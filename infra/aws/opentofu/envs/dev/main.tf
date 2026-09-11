@@ -137,6 +137,7 @@ module "alb" {
   vpc_id            = module.network.vpc_id
   public_subnet_ids = module.network.public_subnet_ids
   security_group_id = module.security.alb_security_group_id
+  certificate_arn   = var.certificate_arn
   tags              = local.common_tags
 }
 

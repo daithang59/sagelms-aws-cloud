@@ -72,27 +72,80 @@ AWS cung cấp chứng chỉ SSL công khai **hoàn toàn miễn phí** và **t�
 
 ---
 
-# 3. Giai Đoạn 2: Cấu Hình DNS Tại Nhà Cung Cấp Tên Miền Của Bạn
+# 3. Giai Đoạn 2: Cấu Hình Chi Tiết Trên Cloudflare DNS & SSL/TLS
 
-Đăng nhập vào trang quản trị nơi bạn đã mua tên miền (Cloudflare, Namecheap, GoDaddy, Mắt Bão, PA Vietnam, v.v.) và vào phần **DNS Management** (hoặc **Quản lý bản ghi DNS**).
+Cloudflare là một trong những nhà cung cấp DNS tốt nhất thế giới với tốc độ phân giải tính bằng mili-giây và hỗ trợ tính năng **CNAME Flattening** (cho phép trỏ bản ghi CNAME ngay tại tên miền gốc `@` mà không bị vi phạm chuẩn RFC).
 
-Bạn cần thêm đúng **2 bản ghi CNAME** sau:
+Khi kết hợp Cloudflare với AWS Application Load Balancer (ALB), bạn cần thực hiện tuần tự các bước dưới đây trên giao diện quản trị **Cloudflare Dashboard**:
 
-### Bản Ghi 1: Xác Thực Quyền Sở Hữu Với AWS ACM (Để cấp chứng chỉ SSL)
-- **Loại bản ghi (Type):** `CNAME`
-- **Tên (Host / Name):** Copy giá trị **CNAME name** từ ACM ở Giai đoạn 1 *(Lưu ý: Một số nhà cung cấp như Cloudflare/Namecheap sẽ tự điền phần đuôi tên miền, bạn chỉ cần điền chuỗi ký tự trước tên miền, ví dụ `_a7b8c9...`)*.
-- **Giá trị (Target / Value):** Copy toàn bộ giá trị **CNAME value** từ ACM (ví dụ: `_x1y2z3...acm-validations.aws.`).
-- **Proxy status:** Nếu dùng Cloudflare, hãy chuyển sang **DNS only** (tắt đám mây màu cam để AWS dễ dàng xác thực trực tiếp).
-- **TTL:** Chọn `Auto` hoặc `1 min` / `5 mins`.
+---
 
-> ⏳ Sau khi lưu bản ghi 1 khoảng 2 đến 10 phút, quay lại trang AWS Certificate Manager, bạn sẽ thấy trạng thái chứng chỉ chuyển từ **Pending validation** sang **Issued** (Màu xanh lá cây - Đã cấp thành công!). Hãy copy chuỗi **ARN của chứng chỉ** (ví dụ: `arn:aws:acm:ap-southeast-1:900069968619:certificate/xxxx-xxxx-xxxx`).
+### Bước 2.1: Xác Nhận Name Server (NS) Đã Trỏ Về Cloudflare
+1. Đăng nhập vào [Cloudflare Dashboard](https://dash.cloudflare.com/) và chọn tên miền của bạn (ví dụ: `sagelms.id.vn`).
+2. Nếu là tên miền mới thêm vào Cloudflare, kiểm tra xem trạng thái tên miền đã hiện **"Active"** (kèm dòng chữ *"Great news! Cloudflare is now protecting your site"*) hay chưa.
+3. Nếu chưa Active, hãy đăng nhập vào nhà cung cấp nơi bạn mua domain (Mắt Bão, PA Vietnam, INET, Namecheap...) và cập nhật cặp **Custom NameServer (NS)** theo đúng 2 địa chỉ mà Cloudflare cung cấp (ví dụ: `adam.ns.cloudflare.com` và `eva.ns.cloudflare.com`).
 
-### Bản Ghi 2: Định Tuyến Tên Miền Về AWS Application Load Balancer
-- **Loại bản ghi (Type):** `CNAME`
-- **Tên (Host / Name):** `@` (nếu dùng tên miền gốc `sagelms.id.vn`) hoặc subdomain (ví dụ `app` hoặc `lms`).
-- **Giá trị (Target / Value):** 
-  `sagelms-dev-alb-1733302261.ap-southeast-1.elb.amazonaws.com`
-- **TTL:** Chọn `Auto` hoặc `300`.
+---
+
+### Bước 2.2: Thêm Bản Ghi CNAME Xác Thực SSL Với AWS ACM
+> ⚠️ **CỰC KỲ QUAN TRỌNG:** Bản ghi xác thực của AWS ACM bắt buộc phải để ở chế độ **DNS Only (Đám mây màu XÁM)**. Nếu bạn bật đám mây màu cam (Proxied), Cloudflare sẽ ẩn giá trị thực đằng sau mạng proxy, khiến AWS ACM không thể kiểm tra bản ghi và chứng chỉ sẽ bị kẹt vĩnh viễn ở trạng thái `Pending validation`!
+
+1. Trên menu bên trái của Cloudflare, nhấp vào **DNS** -> chọn **Records**.
+2. Nhấp vào nút xanh lam **Add record**:
+   * **Type:** `CNAME`
+   * **Name:** Dán chuỗi **CNAME name** lấy từ AWS ACM ở Giai đoạn 1.
+     > *Mẹo cho Cloudflare:* Cloudflare tự động hiểu phần đuôi domain của bạn. Bạn có thể dán toàn bộ chuỗi (ví dụ `_a7b8c9...sagelms.id.vn`), Cloudflare sẽ tự động loại bỏ phần đuôi và chỉ giữ lại phần tiền tố hợp lệ.
+   * **Target:** Dán toàn bộ chuỗi **CNAME value** từ AWS ACM (ví dụ: `_x1y2z3...acm-validations.aws.`).
+   * **Proxy status:** **TẮT ĐÁM MÂY CAM** -> Chuyển sang **DNS only** (Biểu tượng đám mây màu xám).
+   * **TTL:** Giữ `Auto`.
+3. Nhấp **Save**.
+
+> ⏳ **Kiểm tra:** Sau khi lưu từ 2 - 5 phút, mở lại tab [AWS Certificate Manager](https://ap-southeast-1.console.aws.amazon.com/acm/home?region=ap-southeast-1#/certificates/list) và nhấn nút Refresh (F5). Trạng thái chứng chỉ sẽ chuyển từ **Pending validation** sang **Issued** (Màu xanh lá cây). Hãy copy lại chuỗi **ARN của chứng chỉ** này để dùng cho Giai đoạn 3.
+
+---
+
+### Bước 2.3: Thêm Bản Ghi CNAME Định Tuyến Tên Miền Về AWS ALB
+Tiếp tục trong mục **DNS** -> **Records** trên Cloudflare:
+
+1. Nhấp vào nút **Add record**:
+   * **Type:** `CNAME`
+   * **Name:** 
+     * Nhập `@` nếu bạn muốn dùng tên miền gốc (ví dụ: `sagelms.id.vn`). Nhờ cơ chế *CNAME Flattening* của Cloudflare, hệ thống sẽ tự động phân giải an toàn về IP của ALB.
+     * Hoặc nhập tên subdomain bạn muốn (ví dụ: `app`, `dev`, hoặc `lms`).
+   * **Target:** Dán DNS Name của ALB:
+     ```text
+     sagelms-dev-alb-1733302261.ap-southeast-1.elb.amazonaws.com
+     ```
+   * **Proxy status:**
+     * **Giai đoạn đầu thiết lập (Khuyến nghị):** Chọn **DNS only (Đám mây xám)** để toàn bộ traffic đi thẳng từ trình duyệt tới AWS ALB. Giúp dễ dàng kiểm tra xem cấu hình OpenTofu ở Giai đoạn 3 đã hoạt động chuẩn xác hay chưa.
+     * **Sau khi hệ thống chạy ổn định:** Bạn có thể bật sang **Proxied (Đám mây cam)** để tận dụng mạng lưới CDN toàn cầu, chống DDoS và bảo vệ IP gốc của AWS.
+   * **TTL:** Chọn `Auto`.
+2. Nhấp **Save**.
+
+---
+
+### Bước 2.4: Cấu Hình Chế Độ SSL/TLS Trên Cloudflare (BẮT BUỘC NẾU BẬT ĐÁM MÂY CAM)
+> 🚨 **CẢNH BÁO LỖI VÒNG LẶP REDIRECT (ERR_TOO_MANY_REDIRECTS):**
+> Nếu bạn bật **Proxied (Đám mây màu cam)**, bạn **BẮT BUỘC** phải cấu hình chế độ mã hóa SSL/TLS trên Cloudflare là **Full (strict)**!
+
+1. Tại menu bên trái của Cloudflare, nhấp vào **SSL/TLS** -> chọn **Overview**.
+2. Tại mục **SSL/TLS encryption mode**, chọn chế độ **Full (strict)**:
+   * ❌ **KHÔNG CHỌN "Flexible":** Chế độ này mã hóa từ Trình duyệt -> Cloudflare (port 443), nhưng Cloudflare lại kết nối vào AWS ALB qua cổng HTTP không mã hóa (port 80). Trong khi đó, AWS ALB ở Giai đoạn 3 đã cấu hình tự động Redirect 301 từ HTTP 80 sang HTTPS 443. Kết quả là tạo ra một vòng lặp chuyển hướng vô tận khiến trình duyệt báo lỗi **`ERR_TOO_MANY_REDIRECTS`**!
+   * ✅ **CHỌN "Full (strict)":** Cloudflare sẽ kết nối an toàn với AWS ALB qua HTTPS (port 443) và xác thực chứng chỉ ACM do Amazon cấp. Toàn bộ đường truyền từ Người dùng -> Cloudflare Edge -> AWS ALB đều được mã hóa chuẩn End-to-End.
+
+---
+
+### Bước 2.5: Bật Các Tính Năng Bảo Mật Bổ Sung (Recommended Best Practices)
+Trong Cloudflare Dashboard:
+1. Vào mục **SSL/TLS** -> **Edge Certificates**:
+   * **Always Use HTTPS:** Bật **ON** (Tự động chuyển toàn bộ yêu cầu `http://` sang `https://` ngay tại rìa mạng Cloudflare mà không tốn tài nguyên ALB).
+   * **Minimum TLS Version:** Chọn `TLS 1.2` hoặc `TLS 1.3`.
+   * **Opportunistic Encryption:** Bật **ON**.
+   * **TLS 1.3:** Bật **ON**.
+   * **Automatic HTTPS Rewrites:** Bật **ON** (Tự động sửa các link tài nguyên ảnh/css từ http sang https để tránh lỗi Mixed Content).
+2. Vào mục **Network**:
+   * **WebSockets:** Bật **ON** (Hỗ trợ các tính năng Realtime, Chat AI Tutor).
+   * **gRPC:** Bật **ON**.
 
 ---
 

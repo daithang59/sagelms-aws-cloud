@@ -57,12 +57,14 @@ Cannot find version 16.4 for postgres
      default     = "16.9"
    }
    ```
-2. Cập nhật tham chiếu trong [infra/aws/opentofu/modules/rds/main.tf](file:///c:/sagelms/infra/aws/opentofu/modules/rds/main.tf):
+2. Cập nhật tham chiếu trong [infra/aws/opentofu/modules/rds/variables.tf](file:///c:/sagelms/infra/aws/opentofu/modules/rds/variables.tf):
    ```hcl
-   resource "aws_db_instance" "postgres" {
-     identifier     = "${var.name_prefix}-rds"
-     engine         = "postgres"
-     engine_version = var.engine_version
+   variable "engine_version" {
+     type        = string
+     description = "PostgreSQL engine version"
+     default     = "16.13" # Nâng cấp từ 16.9 theo AWS Health Planned Lifecycle Event
+   }
+   ```
      ...
    }
    ```
@@ -280,7 +282,7 @@ aws: [ERROR]: 'charmap' codec can't encode character '\u21e2' in position 35: ch
 
 | # | Hiện Tượng / Lỗi | Nguyên Nhân Thực Tế | Giải Pháp Chuẩn Xác |
 |---|---|---|---|
-| **1** | `InvalidParameterCombination: Cannot find version 16.4 for postgres` | AWS Singapore đã ngưng hỗ trợ minor version cũ. | Kiểm tra `describe-db-engine-versions`, nâng lên `16.9`. |
+| **1** | `InvalidParameterCombination` / AWS Health Deprecation Notice | AWS Singapore ngưng hỗ trợ minor version cũ (16.4 rồi 16.9). | Kiểm tra `describe-db-engine-versions`, cập nhật OpenTofu lên `16.13`. |
 | **2** | Target Group báo `unhealthy`, container web bị `Connection refused` | Container non-root Linux không được bind port 80, thực tế chạy 8080. | Đổi `container_port = 8080`, xóa và recreate ECS service. |
 | **3** | ALB báo Gateway `unhealthy` do mã lỗi `HTTP 401` | Health check path trỏ vào `/api/v1/*` bị Spring Security chặn đòi JWT. | Tách health check ra endpoint công khai `/actuator/health`. |
 | **4** | Gateway báo `PrematureCloseException` khi gọi auth-service | Java app mất 142s chạy Flyway migration trước khi mở Tomcat. | Chờ container khởi động xong, cấu hình startup grace period. |
