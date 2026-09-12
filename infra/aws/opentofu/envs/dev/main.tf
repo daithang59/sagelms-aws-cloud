@@ -164,6 +164,8 @@ module "monitoring" {
   alb_arn_suffix        = module.alb.alb_arn
   gateway_tg_arn_suffix = module.alb.gateway_target_group_arn
   retention_in_days     = 14
+  alert_email           = var.alert_email
+  rds_instance_id       = module.rds.id
   tags                  = local.common_tags
 }
 

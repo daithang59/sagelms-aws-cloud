@@ -10,6 +10,24 @@ resource "aws_cloudwatch_log_group" "services" {
   })
 }
 
+# --- Amazon SNS Topic for Operational Alerts ---
+resource "aws_sns_topic" "alerts" {
+  name         = "${var.name_prefix}-alerts"
+  display_name = "SageLMS Alerts"
+
+  tags = merge(var.tags, {
+    Name = "${var.name_prefix}-alerts"
+  })
+}
+
+# --- SNS Email Subscription ---
+resource "aws_sns_topic_subscription" "email" {
+  count     = var.alert_email != "" ? 1 : 0
+  topic_arn = aws_sns_topic.alerts.arn
+  protocol  = "email"
+  endpoint  = var.alert_email
+}
+
 # --- CloudWatch Alarm: ALB 5XX High ---
 resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
   alarm_name          = "${var.name_prefix}-alb-high-5xx"
@@ -22,6 +40,8 @@ resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
   threshold           = 10
   alarm_description   = "Alarm when ALB target returns high number of 5XX errors"
   treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
 
   dimensions = {
     LoadBalancer = var.alb_arn_suffix
@@ -44,6 +64,8 @@ resource "aws_cloudwatch_metric_alarm" "alb_unhealthy" {
   threshold           = 0
   alarm_description   = "Alarm when any target in Gateway Target Group becomes unhealthy"
   treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
 
   dimensions = {
     LoadBalancer = var.alb_arn_suffix
@@ -67,6 +89,8 @@ resource "aws_cloudwatch_metric_alarm" "ecs_cpu" {
   threshold           = 85
   alarm_description   = "Alarm when ECS Cluster CPU utilization exceeds 85%"
   treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
 
   dimensions = {
     ClusterName = var.ecs_cluster_name
@@ -74,6 +98,55 @@ resource "aws_cloudwatch_metric_alarm" "ecs_cpu" {
 
   tags = merge(var.tags, {
     Name = "${var.name_prefix}-ecs-cpu-high"
+  })
+}
+
+# --- CloudWatch Alarm: ECS Memory Utilization High ---
+resource "aws_cloudwatch_metric_alarm" "ecs_memory" {
+  alarm_name          = "${var.name_prefix}-ecs-memory-high"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 3
+  metric_name         = "MemoryUtilization"
+  namespace           = "AWS/ECS"
+  period              = 60
+  statistic           = "Average"
+  threshold           = 85
+  alarm_description   = "Alarm when ECS Cluster Memory utilization exceeds 85%"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+
+  dimensions = {
+    ClusterName = var.ecs_cluster_name
+  }
+
+  tags = merge(var.tags, {
+    Name = "${var.name_prefix}-ecs-memory-high"
+  })
+}
+
+# --- CloudWatch Alarm: RDS CPU Utilization High ---
+resource "aws_cloudwatch_metric_alarm" "rds_cpu" {
+  count               = var.rds_instance_id != "" ? 1 : 0
+  alarm_name          = "${var.name_prefix}-rds-cpu-high"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 3
+  metric_name         = "CPUUtilization"
+  namespace           = "AWS/RDS"
+  period              = 60
+  statistic           = "Average"
+  threshold           = 80
+  alarm_description   = "Alarm when RDS Database CPU utilization exceeds 80%"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+
+  dimensions = {
+    DBInstanceIdentifier = var.rds_instance_id
+  }
+
+  tags = merge(var.tags, {
+    Name = "${var.name_prefix}-rds-cpu-high"
   })
 }
 

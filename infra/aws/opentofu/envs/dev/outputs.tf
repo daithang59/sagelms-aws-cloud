@@ -64,3 +64,8 @@ output "vpc_endpoints" {
     logs_endpoint_id         = module.vpc_endpoints.logs_endpoint_id
   }
 }
+
+output "sns_alerts_topic_arn" {
+  description = "ARN of the SNS topic for operational alerts"
+  value       = module.monitoring.sns_topic_arn
+}

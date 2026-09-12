@@ -33,3 +33,9 @@ variable "enable_vpc_endpoints" {
   description = "Enable AWS VPC Endpoints (PrivateLink) for ECR, S3, Secrets Manager, CloudWatch Logs"
   default     = true
 }
+
+variable "alert_email" {
+  type        = string
+  description = "Email address to receive CloudWatch alarm notifications via SNS"
+  default     = "daithanghuynhle@gmail.com"
+}

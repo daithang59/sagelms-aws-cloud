@@ -38,11 +38,23 @@ variable "alb_arn_suffix" {
 
 variable "gateway_tg_arn_suffix" {
   type        = string
-  description = "ARN suffix of the Gateway Target Group for metric dimensions"
+  description = "ARN suffix of the API Gateway target group for metric dimensions"
+}
+
+variable "alert_email" {
+  type        = string
+  description = "Email address to receive CloudWatch alarm notifications via SNS"
+  default     = ""
+}
+
+variable "rds_instance_id" {
+  type        = string
+  description = "Identifier of RDS instance for database alarms"
+  default     = ""
 }
 
 variable "tags" {
   type        = map(string)
-  description = "Common tags for resources"
+  description = "Tags to apply to all resources"
   default     = {}
 }
