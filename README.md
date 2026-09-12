@@ -21,6 +21,7 @@
 | **ALB Endpoint** | `https://sagelms-dev-alb-1733302261.ap-southeast-1.elb.amazonaws.com` | AWS ALB HTTPS (TLS 1.3 / 1.2) |
 | **Health Check** | [https://sagelms.id.vn/healthz](https://sagelms.id.vn/healthz) | Trả về HTTP 200 (Active Target Health) |
 | **CloudWatch Dashboard** | [AWS CloudWatch Operations](https://ap-southeast-1.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-1#dashboards:name=sagelms-dev-operations) | Giám sát Request, 5XX, Latency, CPU/RAM |
+| **SRE Incident Alerts** | `sagelms-dev-alerts` (Amazon SNS) | Tự động bắn Email cảnh báo sự cố & phục hồi (5 Alarms) |
 
 ### 🔑 Tài khoản Demo (Đã seed sẵn trong CSDL)
 - **Quản trị viên (Admin):** `admin@sagelms.edu.vn` | Mật khẩu: `Password123!`
@@ -66,10 +67,17 @@ Hệ thống được chia nhỏ thành 9 dịch vụ độc lập tuân thủ n
 - Thay thế hoàn toàn mô hình Internal Load Balancer tốn kém.
 - Các microservice giao tiếp với nhau bằng tên miền logic ngắn gọn: `auth-service:8081`, `course-service:8082`, v.v. thông qua Service Discovery cấp VPC (AWS Cloud Map).
 
-### 3. Bảo mật Đa tầng (Defense-in-Depth)
+### 3. Kiến trúc Hybrid Egress & AWS PrivateLink (VPC Endpoints)
+- **Tách biệt luồng dữ liệu thông minh (Hybrid Egress):**
+  - **95%+ Lưu lượng nội bộ AWS đi qua PrivateLink:** Toàn bộ quá trình kéo container image từ Amazon ECR (`.api` và `.dkr`), đọc cấu hình nhạy cảm từ AWS Secrets Manager, stream logs lên CloudWatch Logs và tải tài liệu học tập từ Amazon S3 (Gateway Endpoint) đều chạy trên **mạng cáp quang nội bộ của AWS**. Tuyệt đối không đi ra ngoài Internet, giảm thiểu tối đa độ trễ và chi phí truyền tải qua NAT Gateway ($0.059/GB).
+  - **S3 Gateway Endpoint hoàn toàn miễn phí ($0.00):** Được tích hợp thẳng vào Route Table của Private Subnets.
+  - **Dedicated Security Group (`sagelms-dev-vpce-sg`):** Chỉ chấp nhận kết nối HTTPS Port 443 từ nội bộ Security Group của ECS Tasks (`sagelms-dev-ecs-sg`).
+  - **NAT Gateway duy nhất phục vụ SaaS External:** Duy trì một NAT Gateway chuyên trách cho dịch vụ AI Tutor Service kết nối ra ngoài Internet tới Google Gemini API.
+
+### 4. Bảo mật Đa tầng (Defense-in-Depth)
 - **Phân tách 3 lớp mạng Subnet:**
   - `Public Subnets`: Chỉ đặt Application Load Balancer và NAT Gateway.
-  - `Private App Subnets`: Toàn bộ 9 microservices chạy hoàn toàn trong mạng kín, không thể truy cập trực tiếp từ Internet.
+  - `Private App Subnets`: Toàn bộ 9 microservices và các Interface VPC Endpoints chạy hoàn toàn trong mạng kín, không thể truy cập trực tiếp từ Internet.
   - `Private Data Subnets`: Cơ sở dữ liệu RDS và ElastiCache được bảo vệ ở lớp sâu nhất, chỉ chấp nhận kết nối từ Security Group của ECS Tasks.
 - **Zero Static Credentials (IAM OIDC Provider):**
   - Không lưu bất kỳ `AWS_ACCESS_KEY_ID` hay `AWS_SECRET_ACCESS_KEY` dài hạn nào trên GitHub Secrets.
@@ -78,15 +86,21 @@ Hệ thống được chia nhỏ thành 9 dịch vụ độc lập tuân thủ n
   - Dữ liệu tĩnh (Data-at-Rest): S3 Bucket được mã hóa bởi Customer Managed Key (CMK) với **AWS KMS**; RDS PostgreSQL và ElastiCache đều bật mã hóa lưu trữ.
   - Dữ liệu truyền tải (Data-in-Transit): Bắt buộc HTTPS/TLS 1.3 qua ACM Certificate và Cloudflare Edge.
 
-### 4. Cơ sở dữ liệu Chuẩn Production
+### 5. Cơ sở dữ liệu Chuẩn Production
 - **Amazon RDS PostgreSQL 16.13** (đã nâng cấp giải quyết dứt điểm cảnh báo deprecation 16.9 của AWS).
 - Tích hợp extension **`pgvector`** sẵn sàng cho việc lưu trữ embeddings phục vụ tìm kiếm ngữ nghĩa của AI Tutor.
 - Đã nạp sẵn bộ dữ liệu khởi tạo (Seed Data): 28 khóa học, 126 bài giảng, 12 người dùng phân quyền đầy đủ.
 
-### 5. Khả năng Quan sát Toàn diện (Observability)
-- Toàn bộ logs ứng dụng được đẩy tự động vào **CloudWatch Log Groups** với thời gian lưu trữ 14 ngày.
-- 3 Alarms chủ động theo dõi: Lỗi ALB 5XX, số lượng Unhealthy Hosts, ngưỡng ECS CPU > 85%.
-- **CloudWatch Operations Dashboard** cung cấp góc nhìn toàn cảnh về hiệu năng và lưu lượng thực tế.
+### 6. Khả năng Quan sát Toàn diện & Cảnh báo SRE Tự Động (Observability & SNS Alerting)
+- **Tập trung hóa Logs:** Toàn bộ logs ứng dụng được đẩy tự động vào **CloudWatch Log Groups** với thời gian lưu trữ 14 ngày.
+- **5 Alarms SRE chủ động giám sát:**
+  1. `sagelms-dev-alb-high-5xx`: Cảnh báo khi ALB trả lỗi 5XX vượt ngưỡng 10 lỗi / 2 phút.
+  2. `sagelms-dev-alb-unhealthy-hosts`: Báo động tức thì khi bất kỳ container gateway/target nào rớt health check.
+  3. `sagelms-dev-ecs-cpu-high`: Cảnh báo cụm Fargate quá tải CPU > 85% trong 3 phút.
+  4. `sagelms-dev-ecs-memory-high`: Cảnh báo cụm Fargate quá tải bộ nhớ RAM > 85% trong 3 phút.
+  5. `sagelms-dev-rds-cpu-high`: Cảnh báo cơ sở dữ liệu PostgreSQL nghẽn xử lý CPU > 80% trong 3 phút.
+- **Đường ống Bắn Email Cảnh báo Tức thì (Amazon SNS):** Cả 5 alarms được liên kết với SNS Topic `sagelms-dev-alerts`, tự động gửi email thông báo chi tiết khi xảy ra sự cố (`ALARM`) và tự động gửi email xác nhận khi hệ thống tự phục hồi bình thường (`OK`).
+- **CloudWatch Operations Dashboard:** Cung cấp góc nhìn thời gian thực về Request Rate, Latency, Error Rate và tình trạng tài nguyên toàn hệ thống.
 
 ---
 
@@ -141,7 +155,7 @@ sagelms-aws-cloud/
 │   ├── aws/
 │   │   └── opentofu/                # Mã nguồn Hạ tầng OpenTofu (IaC)
 │   │       ├── bootstrap/           # Khởi tạo S3 Remote State & DynamoDB Locks
-│   │       ├── modules/             # 14 Reusable Modules (network, alb, ecs, rds...)
+│   │       ├── modules/             # 15 Reusable Modules (network, alb, ecs, rds, vpc-endpoints...)
 │   │       └── envs/dev/            # Orchestration môi trường Dev hoàn chỉnh
 │   ├── database/                    # SQL Flyway migrations & Seed Data scripts
 │   └── docker/                      # Docker Compose phục vụ chạy Local Offline
@@ -155,12 +169,27 @@ sagelms-aws-cloud/
 │   │   ├── PHASE_2_PRODUCTION_PLAN.md                     # Kế hoạch Production Phase 2
 │   │   ├── DEPLOYMENT_CHRONICLE_AND_CONSOLE_GUIDE.md      # Cẩm nang bảng điều khiển AWS
 │   │   ├── ENGINEERING_CHRONICLE_LESSONS_LEARNED.md       # Bài học kỹ thuật & Xử lý lỗi
-│   │   └── COST_OPTIMIZATION_AND_RESOURCE_SCHEDULING.md   # Hướng dẫn tối ưu chi phí
+│   │   ├── COST_OPTIMIZATION_AND_RESOURCE_SCHEDULING.md   # Hướng dẫn tối ưu chi phí
+│   │   ├── VPC_ENDPOINTS_HYBRID_EGRESS_GUIDE.md           # Hướng dẫn VPC Endpoints & Hybrid Egress
+│   │   ├── SRE_MONITORING_AND_SNS_ALERTING_GUIDE.md       # Cẩm nang giám sát SRE & Cảnh báo Email SNS
+│   │   └── DATABASE_SEED_CHRONICLE_AND_GUIDE.md           # Hướng dẫn seed dữ liệu & pgvector
 └── .github/workflows/               # GitHub Actions CI/CD Pipelines
     ├── cd-aws.yml                   # Pipeline CD deploy ECR & ECS Fargate
     ├── ci-pr.yml                    # Pipeline CI kiểm tra PR (Gitleaks, Tests)
     └── infra-plan-aws.yml           # Pipeline OpenTofu Plan & Validation
 ```
+
+### 📚 5.1 Cẩm Nang Kỹ Thuật & Vận Hành Chuyên Sâu (Technical Chronicles & Guides)
+
+| Tài liệu Hướng dẫn | Nội dung & Giá trị Kỹ thuật |
+|---|---|
+| 🔗 [VPC_ENDPOINTS_HYBRID_EGRESS_GUIDE.md](docs/aws/VPC_ENDPOINTS_HYBRID_EGRESS_GUIDE.md) | **Kiến trúc Hybrid Egress (AWS PrivateLink & Gateway Endpoint):** Tách luồng nội bộ ECR, S3, Secrets Manager, CloudWatch Logs chạy qua PrivateLink, chỉ giữ NAT Gateway cho Gemini API; hướng dẫn kiểm tra Console và phân giải Private DNS. |
+| 🔗 [SRE_MONITORING_AND_SNS_ALERTING_GUIDE.md](docs/aws/SRE_MONITORING_AND_SNS_ALERTING_GUIDE.md) | **Thiết lập Giám sát SRE & Cảnh báo Sự cố (CloudWatch + SNS):** Cấu hình 5 Metric Alarms (ALB 5XX, Host chết, CPU, Memory, RDS), luồng bắn Email tức thì qua Amazon SNS Topic `sagelms-dev-alerts`, kịch bản test giả lập sự cố. |
+| 🔗 [DEPLOYMENT_CHRONICLE_AND_CONSOLE_GUIDE.md](docs/aws/DEPLOYMENT_CHRONICLE_AND_CONSOLE_GUIDE.md) | **Cẩm nang Bảng điều khiển AWS Console:** Hướng dẫn trực quan từng bước tra cứu và giám sát ECS Cluster, Service Connect, Target Groups, ACM Certificate và CloudWatch Dashboard. |
+| 🔗 [ENGINEERING_CHRONICLE_LESSONS_LEARNED.md](docs/aws/ENGINEERING_CHRONICLE_LESSONS_LEARNED.md) | **Nhật ký Kỹ thuật & Bài học Kinh nghiệm:** Tổng hợp chi tiết các lỗi nan giải (Cloudflare SSL redirect loop, Docker Multi-stage, Service Connect DNS, Flyway migration) và giải pháp khắc phục triệt để. |
+| 🔗 [COST_OPTIMIZATION_AND_RESOURCE_SCHEDULING.md](docs/aws/COST_OPTIMIZATION_AND_RESOURCE_SCHEDULING.md) | **Chiến lược Tối ưu Chi phí Đám mây (FinOps):** Cơ chế Sleep/Start Mode thông minh (`manage-cost.ps1`) tự động tắt/bật tài nguyên ngoài giờ làm việc, tiết kiệm 60-70% ngân sách AWS. |
+| 🔗 [DATABASE_SEED_CHRONICLE_AND_GUIDE.md](docs/aws/DATABASE_SEED_CHRONICLE_AND_GUIDE.md) | **Cẩm nang CSDL PostgreSQL 16 & Seed Data:** Cài đặt tiện ích mở rộng `pgvector`, quy trình nạp 28 khóa học, 126 bài giảng và tài khoản mẫu vào Fargate/RDS. |
+| 🔗 [PHASE_2_PRODUCTION_PLAN.md](docs/aws/PHASE_2_PRODUCTION_PLAN.md) | **Kế hoạch Mở rộng Lên Production (Phase 2):** Lộ trình kiến trúc chuẩn bị cho môi trường Production (Multi-AZ RDS Multi-Region, AWS WAF, Redis Cluster, Auto-scaling policies). |
 
 ---
 
