@@ -9,7 +9,7 @@ locals {
 # --- Materials Bucket ---
 resource "aws_s3_bucket" "materials" {
   bucket        = local.bucket_name
-  force_destroy = false
+  force_destroy = true
 
   tags = merge(var.tags, {
     Name = local.bucket_name
