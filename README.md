@@ -86,10 +86,16 @@ Hệ thống được chia nhỏ thành 9 dịch vụ độc lập tuân thủ n
   - Dữ liệu tĩnh (Data-at-Rest): S3 Bucket được mã hóa bởi Customer Managed Key (CMK) với **AWS KMS**; RDS PostgreSQL và ElastiCache đều bật mã hóa lưu trữ.
   - Dữ liệu truyền tải (Data-in-Transit): Bắt buộc HTTPS/TLS 1.3 qua ACM Certificate và Cloudflare Edge.
 
-### 5. Cơ sở dữ liệu Chuẩn Production
-- **Amazon RDS PostgreSQL 16.13** (đã nâng cấp giải quyết dứt điểm cảnh báo deprecation 16.9 của AWS).
-- Tích hợp extension **`pgvector`** sẵn sàng cho việc lưu trữ embeddings phục vụ tìm kiếm ngữ nghĩa của AI Tutor.
-- Đã nạp sẵn bộ dữ liệu khởi tạo (Seed Data): 28 khóa học, 126 bài giảng, 12 người dùng phân quyền đầy đủ.
+### 5. Cơ sở Dữ liệu & Bộ nhớ đệm Tốc độ cao (Database & In-Memory Cache)
+- **Amazon RDS PostgreSQL 16.13 (`pgvector`):**
+  - Đóng vai trò là nguồn lưu trữ dữ liệu bền vững duy nhất (Single Source of Truth) đảm bảo chuẩn giao dịch ACID.
+  - Tích hợp extension **`pgvector`** sẵn sàng cho việc lưu trữ vector embeddings và tìm kiếm ngữ nghĩa (Semantic Search theo Cosine Similarity `<=>`) phục vụ AI Tutor trực tiếp trong PostgreSQL mà không tốn chi phí thuê Vector DB bên ngoài.
+  - Đã nạp sẵn bộ dữ liệu chuẩn (Seed Data): 28 khóa học, 126 bài giảng, 12 người dùng phân quyền đầy đủ (Admin, Instructor, Student).
+- **Amazon ElastiCache Redis 7.1:**
+  - Cung cấp cụm In-Memory Cache đặt trong cùng lớp mạng `Private Data Subnets`, mang lại tốc độ phản hồi siêu tốc dưới 1 mili-giây (< 1ms).
+  - **Quản lý phiên & Thu hồi JWT (Blacklist):** Lưu trữ danh sách token đã bị vô hiệu hóa khi người dùng đăng xuất (Logout) với TTL tự động hủy, giúp API Gateway chặn ngay lập tức mà không làm nghẽn CSDL PostgreSQL.
+  - **Hàng đợi ngầm (Async Job Queue) & Caching:** Tăng tốc truy vấn danh mục khóa học đọc nhiều, điều phối luồng xử lý nền (phân tách văn bản, tính toán embedding) cho AI Tutor.
+  - **Rate Limiting:** Kiểm soát tần suất truy cập tại API Gateway, bảo vệ backend trước tấn công spam và quá tải.
 
 ### 6. Khả năng Quan sát Toàn diện & Cảnh báo SRE Tự Động (Observability & SNS Alerting)
 - **Tập trung hóa Logs:** Toàn bộ logs ứng dụng được đẩy tự động vào **CloudWatch Log Groups** với thời gian lưu trữ 14 ngày.
@@ -141,7 +147,7 @@ Mỗi khi mã nguồn được đẩy lên nhánh `main`, luồng triển khai d
 sagelms-aws-cloud/
 ├── apps/
 │   └── web/                         # Frontend React 18 SPA (Vite + Tailwind + Nginx)
-├── services/                        # 9 Microservices Backend
+├── services/                        # 8 Microservices Backend
 │   ├── gateway/                     # Spring Cloud Gateway (Port 8080)
 │   ├── auth-service/                # Authentication & User Management (Port 8081)
 │   ├── course-service/              # Courses & Enrollment Management (Port 8082)
@@ -149,8 +155,7 @@ sagelms-aws-cloud/
 │   ├── progress-service/            # Learning Progress Tracker (Port 8084)
 │   ├── assessment-service/          # Quizzes & Assessments (Port 8085)
 │   ├── challenge-service/           # Coding Challenges (Port 8086)
-│   ├── ai-tutor-service/            # AI Tutor RAG with Gemini (Port 8087)
-│   └── worker/                      # Background Tasks Worker
+│   └── ai-tutor-service/            # AI Tutor RAG with Gemini (Port 8087)
 ├── infra/
 │   ├── aws/
 │   │   └── opentofu/                # Mã nguồn Hạ tầng OpenTofu (IaC)
@@ -161,35 +166,15 @@ sagelms-aws-cloud/
 │   └── docker/                      # Docker Compose phục vụ chạy Local Offline
 ├── scripts/
 │   └── aws/
+│       ├── build-and-push-all.ps1   # Script tự động build & push 9 Docker images lên Amazon ECR
 │       ├── manage-cost.ps1          # Script Sleep Mode / Start Mode tiết kiệm chi phí
-│       ├── smoke-test.ps1           # Bộ kiểm thử 5/5 kịch bản tích hợp tự động
-│       └── seed-data.ps1            # Script nạp dữ liệu demo vào RDS Fargate
-├── docs/                            # Toàn bộ tài liệu kỹ thuật & Nhật ký triển khai
-│   ├── aws/
-│   │   ├── PHASE_2_PRODUCTION_PLAN.md                     # Kế hoạch Production Phase 2
-│   │   ├── DEPLOYMENT_CHRONICLE_AND_CONSOLE_GUIDE.md      # Cẩm nang bảng điều khiển AWS
-│   │   ├── ENGINEERING_CHRONICLE_LESSONS_LEARNED.md       # Bài học kỹ thuật & Xử lý lỗi
-│   │   ├── COST_OPTIMIZATION_AND_RESOURCE_SCHEDULING.md   # Hướng dẫn tối ưu chi phí
-│   │   ├── VPC_ENDPOINTS_HYBRID_EGRESS_GUIDE.md           # Hướng dẫn VPC Endpoints & Hybrid Egress
-│   │   ├── SRE_MONITORING_AND_SNS_ALERTING_GUIDE.md       # Cẩm nang giám sát SRE & Cảnh báo Email SNS
-│   │   └── DATABASE_SEED_CHRONICLE_AND_GUIDE.md           # Hướng dẫn seed dữ liệu & pgvector
+│       └── smoke-test.ps1           # Bộ kiểm thử 5/5 kịch bản tích hợp tự động
+├── docs/                            # Tài liệu kiến trúc, database design và runbooks
 └── .github/workflows/               # GitHub Actions CI/CD Pipelines
     ├── cd-aws.yml                   # Pipeline CD deploy ECR & ECS Fargate
     ├── ci-pr.yml                    # Pipeline CI kiểm tra PR (Gitleaks, Tests)
     └── infra-plan-aws.yml           # Pipeline OpenTofu Plan & Validation
 ```
-
-### 📚 5.1 Cẩm Nang Kỹ Thuật & Vận Hành Chuyên Sâu (Technical Chronicles & Guides)
-
-| Tài liệu Hướng dẫn | Nội dung & Giá trị Kỹ thuật |
-|---|---|
-| 🔗 [VPC_ENDPOINTS_HYBRID_EGRESS_GUIDE.md](docs/aws/VPC_ENDPOINTS_HYBRID_EGRESS_GUIDE.md) | **Kiến trúc Hybrid Egress (AWS PrivateLink & Gateway Endpoint):** Tách luồng nội bộ ECR, S3, Secrets Manager, CloudWatch Logs chạy qua PrivateLink, chỉ giữ NAT Gateway cho Gemini API; hướng dẫn kiểm tra Console và phân giải Private DNS. |
-| 🔗 [SRE_MONITORING_AND_SNS_ALERTING_GUIDE.md](docs/aws/SRE_MONITORING_AND_SNS_ALERTING_GUIDE.md) | **Thiết lập Giám sát SRE & Cảnh báo Sự cố (CloudWatch + SNS):** Cấu hình 5 Metric Alarms (ALB 5XX, Host chết, CPU, Memory, RDS), luồng bắn Email tức thì qua Amazon SNS Topic `sagelms-dev-alerts`, kịch bản test giả lập sự cố. |
-| 🔗 [DEPLOYMENT_CHRONICLE_AND_CONSOLE_GUIDE.md](docs/aws/DEPLOYMENT_CHRONICLE_AND_CONSOLE_GUIDE.md) | **Cẩm nang Bảng điều khiển AWS Console:** Hướng dẫn trực quan từng bước tra cứu và giám sát ECS Cluster, Service Connect, Target Groups, ACM Certificate và CloudWatch Dashboard. |
-| 🔗 [ENGINEERING_CHRONICLE_LESSONS_LEARNED.md](docs/aws/ENGINEERING_CHRONICLE_LESSONS_LEARNED.md) | **Nhật ký Kỹ thuật & Bài học Kinh nghiệm:** Tổng hợp chi tiết các lỗi nan giải (Cloudflare SSL redirect loop, Docker Multi-stage, Service Connect DNS, Flyway migration) và giải pháp khắc phục triệt để. |
-| 🔗 [COST_OPTIMIZATION_AND_RESOURCE_SCHEDULING.md](docs/aws/COST_OPTIMIZATION_AND_RESOURCE_SCHEDULING.md) | **Chiến lược Tối ưu Chi phí Đám mây (FinOps):** Cơ chế Sleep/Start Mode thông minh (`manage-cost.ps1`) tự động tắt/bật tài nguyên ngoài giờ làm việc, tiết kiệm 60-70% ngân sách AWS. |
-| 🔗 [DATABASE_SEED_CHRONICLE_AND_GUIDE.md](docs/aws/DATABASE_SEED_CHRONICLE_AND_GUIDE.md) | **Cẩm nang CSDL PostgreSQL 16 & Seed Data:** Cài đặt tiện ích mở rộng `pgvector`, quy trình nạp 28 khóa học, 126 bài giảng và tài khoản mẫu vào Fargate/RDS. |
-| 🔗 [PHASE_2_PRODUCTION_PLAN.md](docs/aws/PHASE_2_PRODUCTION_PLAN.md) | **Kế hoạch Mở rộng Lên Production (Phase 2):** Lộ trình kiến trúc chuẩn bị cho môi trường Production (Multi-AZ RDS Multi-Region, AWS WAF, Redis Cluster, Auto-scaling policies). |
 
 ---
 
@@ -229,6 +214,7 @@ Kiểm tra sức khỏe 5/5 kịch bản thực tế trên domain thật:
 
 ## 💰 7. Quản lý Chi phí Thông minh (Cost Optimization Protocol)
 
+### 7.1 Chế độ Ngủ & Đánh Thức (Sleep / Start Mode)
 Để tránh phát sinh chi phí điện toán đám mây ngoài giờ làm việc, dự án được tích hợp sẵn công cụ đưa hệ thống vào **Chế độ Ngủ (Sleep Mode)**:
 
 ```powershell
@@ -242,7 +228,16 @@ Kiểm tra sức khỏe 5/5 kịch bản thực tế trên domain thật:
 .\scripts\aws\manage-cost.ps1 -Action status
 ```
 
+### 7.2 Hạ giải Toàn bộ Hạ tầng (Teardown / Clean Destroy)
+Khi hoàn tất đánh giá dự án hoặc nghiệm thu và muốn giải phóng 100% tài nguyên đám mây (ALB, ECS Tasks, NAT Gateway, RDS, ElastiCache, VPC Endpoints) để chấm dứt toàn bộ chi phí:
+
+```powershell
+cd infra/aws/opentofu/envs/dev
+tofu destroy -auto-approve
+```
+
 ---
 
 ## 📄 8. Giấy phép (License)
 Dự án được phát hành theo giấy phép mã nguồn mở [MIT License](LICENSE).
+
