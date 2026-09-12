@@ -37,3 +37,8 @@ output "nat_public_ips" {
   description = "Public IP addresses of the NAT Gateway(s)"
   value       = aws_eip.nat[*].public_ip
 }
+
+output "private_app_route_table_ids" {
+  description = "List of route table IDs for private application subnets"
+  value       = aws_route_table.private_app[*].id
+}

@@ -52,3 +52,15 @@ output "cloudwatch_dashboard_name" {
   description = "Name of the CloudWatch Operations Dashboard"
   value       = module.monitoring.dashboard_name
 }
+
+output "vpc_endpoints" {
+  description = "IDs and Security Group of the deployed VPC Endpoints"
+  value = {
+    security_group_id        = module.vpc_endpoints.security_group_id
+    s3_endpoint_id           = module.vpc_endpoints.s3_endpoint_id
+    ecr_api_endpoint_id      = module.vpc_endpoints.ecr_api_endpoint_id
+    ecr_dkr_endpoint_id      = module.vpc_endpoints.ecr_dkr_endpoint_id
+    secretsmanager_endpoint_id = module.vpc_endpoints.secretsmanager_endpoint_id
+    logs_endpoint_id         = module.vpc_endpoints.logs_endpoint_id
+  }
+}

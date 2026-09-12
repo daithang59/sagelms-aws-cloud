@@ -27,3 +27,9 @@ variable "certificate_arn" {
   description = "ACM Certificate ARN for HTTPS listener on ALB"
   default     = "arn:aws:acm:ap-southeast-1:900069968619:certificate/c2a28e5a-7de1-4fc7-88f2-5d750ea9743f"
 }
+
+variable "enable_vpc_endpoints" {
+  type        = bool
+  description = "Enable AWS VPC Endpoints (PrivateLink) for ECR, S3, Secrets Manager, CloudWatch Logs"
+  default     = true
+}
