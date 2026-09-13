@@ -231,7 +231,9 @@ module "svc_gateway" {
     { name = "CHALLENGE_SERVICE_HOST", value = "challenge-service" },
     { name = "CHALLENGE_SERVICE_PORT", value = "8086" },
     { name = "AI_TUTOR_SERVICE_HOST", value = "ai-tutor-service" },
-    { name = "AI_TUTOR_SERVICE_PORT", value = "8087" }
+    { name = "AI_TUTOR_SERVICE_PORT", value = "8087" },
+    { name = "REDIS_HOST", value = module.elasticache.endpoint },
+    { name = "REDIS_PORT", value = tostring(module.elasticache.port) }
   ]
 
   secrets = [
