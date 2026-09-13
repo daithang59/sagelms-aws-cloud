@@ -44,6 +44,21 @@ public class AuthController {
         return ResponseEntity.ok(response);
     }
 
+    /**
+     * Logout: blacklists the current access token in Redis and revokes all refresh tokens.
+     * The Authorization header is required; X-User-Id is injected by the API Gateway.
+     */
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(
+            @RequestHeader("Authorization") String authorizationHeader,
+            @RequestHeader("X-User-Id") UUID userId) {
+        String accessToken = authorizationHeader.startsWith("Bearer ")
+                ? authorizationHeader.substring(7)
+                : authorizationHeader;
+        authService.logout(accessToken, userId);
+    }
+
     @GetMapping("/me")
     public ResponseEntity<UserProfileResponse> getMe(@RequestHeader("X-User-Id") UUID userId) {
         return ResponseEntity.ok(authService.getUserById(userId));

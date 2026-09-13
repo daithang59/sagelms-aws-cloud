@@ -36,19 +36,22 @@ public class AuthService {
     private final NotificationService notificationService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final TokenBlacklistService tokenBlacklistService;
 
     public AuthService(UserRepository userRepository,
                        RefreshTokenRepository refreshTokenRepository,
                        AdminAuditLogRepository adminAuditLogRepository,
                        NotificationService notificationService,
                        PasswordEncoder passwordEncoder,
-                       JwtService jwtService) {
+                       JwtService jwtService,
+                       TokenBlacklistService tokenBlacklistService) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.adminAuditLogRepository = adminAuditLogRepository;
         this.notificationService = notificationService;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.tokenBlacklistService = tokenBlacklistService;
     }
 
     @Transactional
@@ -121,6 +124,24 @@ public class AuthService {
         userRepository.save(user);
 
         return buildAuthResponse(user);
+    }
+
+    /**
+     * Logs out the user by blacklisting the current access token in Redis
+     * and revoking all refresh tokens in the database.
+     *
+     * @param accessToken Raw JWT access token (without "Bearer " prefix)
+     * @param userId      User ID extracted from gateway headers
+     */
+    public void logout(String accessToken, UUID userId) {
+        try {
+            String jti = jwtService.extractJti(accessToken);
+            long ttlSeconds = jwtService.getTokenRemainingSeconds(accessToken);
+            tokenBlacklistService.blacklist(jti, ttlSeconds);
+        } catch (Exception ignored) {
+            // If token is malformed/expired, blacklist is not needed — proceed to revoke refresh tokens
+        }
+        refreshTokenRepository.revokeAllByUserId(userId);
     }
 
     @Transactional
