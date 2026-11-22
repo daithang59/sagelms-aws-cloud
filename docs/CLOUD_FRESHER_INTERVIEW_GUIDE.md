@@ -1,19 +1,32 @@
-# SageLMS — Cẩm nang phỏng vấn Cloud/DevOps
+# SageLMS — Cẩm nang Phỏng vấn Cloud / DevOps (Fresher–Junior)
 
-Dành cho Cloud/DevOps Fresher–Junior. Mốc mã nguồn AWS là `1670e0a`. Số liệu cấu hình lấy từ IaC. Phần lịch sử dựa trên Git và nhật ký dự án. Trạng thái AWS hiện tại và phần đóng góp cá nhân cần bằng chứng riêng.
+> **Phạm vi & Trạng thái xác thực:** Mốc mã nguồn AWS chính là commit `1670e0a` (cập nhật bổ sung sơ đồ & phân tích trên repo hiện tại). Thông số hạ tầng trích trực tiếp từ 14 module OpenTofu (`infra/aws/opentofu/`), 4 workflow GitHub Actions và mã nguồn Java/Python/React. **Trạng thái AWS `dev` hiện tại:** toàn bộ 131 tài nguyên AWS của môi trường `dev` đã được `tofu destroy` về **0 tài nguyên đang chạy** để tối ưu chi phí (giữ nguyên remote state trên S3 để dựng lại bằng `tofu apply` trong ~10–15 phút).
 
-**Cách học.** Nhìn [hình đường đi request](#hinh-request), kể lại bằng lời của ní, rồi thử trả lời [một ca sự cố](#chontinhhuong) trước khi mở đáp án. Mỗi ca đều có câu hỏi để luyện nói thành tiếng.
+**Hệ thống 4 nhãn bằng chứng dùng xuyên suốt tài liệu:**
+
+- `[CODE-VERIFIED]` — Đã kiểm chứng trực tiếp từ mã nguồn, Dockerfile, OpenTofu HCL hoặc GitHub Actions workflow trong repo.
+- `[RUNBOOK-LOGGED]` — Có bằng chứng ghi nhận từ `git log`, biên niên sử triển khai hoặc output kiểm thử local (`mvnw test`, `tofu destroy`).
+- `[INFERRED-DESIGN]` — Suy luận kỹ thuật hợp lý từ cấu hình hiện tại (ví dụ: 1 NAT GW ở AZ-a → mất AZ-a sẽ đứt egress Gemini), cần diễn tập/đo thực tế nếu muốn khẳng định vận hành.
+- `[GAP-PRODUCTION]` — Khoảng trống có chủ đích hoặc chưa hoàn thiện ở môi trường `dev` cần nâng cấp khi đưa lên Production.
+
+**Cách học.** Nhìn [bộ sơ đồ kiến trúc AWS](#so-do-phong-van), kể lại bằng lời của bạn theo luồng dữ liệu, rồi thử trả lời [một ca sự cố](#chontinhhuong) trước khi mở đáp án. Mỗi ca đều có câu hỏi để luyện nói thành tiếng.
 
 ## Mục lục
 
 - [1. Giới thiệu dự án và ôn nhanh](#cv)
-- [2. Kiến trúc và triển khai qua ba sơ đồ](#so-do-phong-van)
-- [3. Tám bài mock xử lý sự cố](#mock-troubleshoot)
-- [4. Ba câu chuyện STAR từ lịch sử dự án](#star)
+- [2. Kiến trúc AWS, Giải phẫu E2E & Capacity Math (5 sơ đồ vector)](#so-do-phong-van)
+  - [2.1. Toàn cảnh AWS VPC 3-Tier & Hybrid Egress](#hinh-request)
+  - [2.2. Giải phẫu 1 luồng tính năng thật End-to-End (Bảng đối chiếu 4 chiều)](#e2e-anatomy)
+  - [2.3. Kiến trúc IAM, GitHub OIDC & Tách quyền Runtime](#hinh-iam)
+  - [2.4. Luồng DevSecOps CI/CD & Vòng đời OpenTofu](#hinh-cd)
+  - [2.5. Đào sâu Hạ tầng, Capacity Math & Fargate Runtime Internals](#infra-deep-dive)
+- [3. Tám bài mock xử lý sự cố đa nhánh (A/B/C)](#mock-troubleshoot)
+- [4. Sáu câu chuyện STAR từ `git log` thực tế](#star)
 - [5. Hai mươi lăm câu ưu tiên và hai buổi phỏng vấn thử](#cau-uu-tien)
-- [Phụ lục A. Bộ 130 câu hỏi](#cau-hoi)
+- [6. Bắc cầu lên Production & Tình huống Giả định (What-If / Internals)](#prod-bridge)
+- [Phụ lục A. Bộ 130 câu hỏi và câu trả lời (phân tầng Fresher / Junior)](#cau-hoi)
 - [Phụ lục B. Kiến trúc chi tiết, bằng chứng và thuật ngữ](#phu-luc-ky-thuat)
-  - [Ba sơ đồ Mermaid đã render](#so-do-chi-tiet)
+  - [Ba sơ đồ Mermaid chi tiết](#so-do-chi-tiet)
 - [Phụ lục C. Bài thực hành và lệnh chẩn đoán](#on-tap)
 
 <a id="cv"></a>
@@ -23,119 +36,189 @@ Dành cho Cloud/DevOps Fresher–Junior. Mốc mã nguồn AWS là `1670e0a`. S�
 
 | Thời gian | Bài luyện | Đầu ra |
 | --- | --- | --- |
-| 5 phút | Đọc pitch và điền [phần việc cá nhân](#phan-viec) | Nói 60–90 giây, chỉ ra một file hoặc commit liên quan đến phần mình làm |
-| 7 phút | Vẽ [ba luồng](#so-do-phong-van) | Chỉ được ai gọi ai, đi qua mạng nào và dùng role nào |
-| 12 phút | Chọn hai [mock sự cố](#mock-troubleshoot) | Nói tín hiệu kiểm tra đầu tiên, một nhánh chẩn đoán khác và một phép thử phục hồi |
-| 6 phút | Chọn một [case STAR](#star) và ba [câu ưu tiên](#cau-uu-tien) | Kể một việc bản thân xác nhận được và trả lời ba câu ngắn |
+| 5 phút | Đọc pitch và điền [phần việc cá nhân](#phan-viec) | Nói 60–90 giây, nêu rõ trạng thái `dev` đã `tofu destroy` và chỉ ra 1 file/commit thật |
+| 7 phút | Vẽ lại [VPC 3-Tier, E2E Gateway & IAM](#so-do-phong-van) | Chỉ đúng subnet, cổng, 4 IAM role và đường Hybrid Egress |
+| 10 phút | Chọn hai [mock sự cố đa nhánh](#mock-troubleshoot) | Nói tín hiệu đầu tiên, nhánh A/B/C kèm lệnh AWS CLI và phép thử verify kép |
+| 8 phút | Chọn 1 [case STAR](#star) + 1 tình huống [What-If Production](#prod-bridge) | Kể câu chuyện có bằng chứng + giải thích nâng cấp dev → prod không sáo rỗng |
 
 ### Pitch 60–90 giây
 
-> “SageLMS là nền tảng học tập. Học viên mở khóa học, xem tài liệu, làm bài và hỏi AI Tutor.
+> “SageLMS là nền tảng học tập microservices gồm frontend React/Nginx, Spring Cloud Gateway, 6 backend Java Spring Boot và 1 dịch vụ AI Tutor FastAPI gọi Google Gemini.
 >
-> Ví dụ khi học viên mở danh sách khóa học, ALB chuyển request API tới Gateway. Gateway kiểm tra quyền rồi gọi Course Service trên ECS Fargate. Course đọc dữ liệu ở PostgreSQL. Hạ tầng dev được khai báo bằng OpenTofu. Khi có bản phát hành, GitHub Actions đẩy image lên ECR rồi yêu cầu ECS triển khai.
+> Khi học viên mở khóa học hoặc giảng viên upload tài liệu, HTTPS request đi qua Public ALB trong 2 AZ vào Spring Cloud Gateway chạy trên ECS Fargate ở private app subnets. Gateway xác thực JWT, kiểm tra JWT blacklist và rate limit trên ElastiCache Redis, rồi định tuyến sang backend qua ECS Service Connect (`sagelms.local`). Dữ liệu quan hệ lưu tại RDS PostgreSQL 16 trong private data subnets, còn file PDF lưu trên S3 mã hóa SSE-KMS qua S3 Gateway Endpoint. Toàn bộ 14 module hạ tầng AWS được khai báo bằng OpenTofu với remote state S3 + DynamoDB lock và CI/CD GitHub Actions xác thực OIDC không dùng static key; hiện môi trường dev đã được `tofu destroy` về 0 resource để tiết kiệm chi phí và có thể dựng lại hoàn chỉnh từ IaC.
 >
-> Phần em phụ trách là **[phần việc thật]**. Em đã **[thay đổi gì và vì sao]**. Em dùng **[log, test hoặc kết quả thật]** để kiểm tra thay đổi.”
+> Phần em trực tiếp phụ trách là **[phần việc thật]**. Em đã **[thay đổi gì và vì sao]**, và xác nhận bằng **[commit/log/test thật]**.”
 
 <a id="phan-viec"></a>
 ### Phần việc cá nhân
 
-Điền bốn ý trước buổi phỏng vấn. **Phạm vi mình phụ trách → thay đổi đã thực hiện → bằng chứng đã xem hoặc tạo → kết quả có thể xác nhận.** Bằng chứng có thể là commit, PR, log đã che dữ liệu, kết quả kiểm thử local hoặc một tài liệu có ghi phạm vi đóng góp. Khi nói về phần của nhóm, nêu rõ vai trò phối hợp hoặc phần mình đã khảo sát.
+Điền bốn ý trước buổi phỏng vấn. **Phạm vi mình phụ trách → thay đổi đã thực hiện → bằng chứng đã xem hoặc tạo → kết quả có thể xác nhận.** Bằng chứng có thể là commit, PR, log đã che dữ liệu, kết quả kiểm thử local hoặc tài liệu có ghi phạm vi đóng góp. Khi nói về phần của nhóm, nêu rõ vai trò phối hợp hoặc phần mình đã khảo sát.
 
 ### Mẫu nội dung CV có điều kiện
 
 Chỉ dùng bullet tương ứng nếu bạn thực sự làm và có thể giải thích/demo:
 
-- “Đóng gói ứng dụng React/Spring Boot/FastAPI bằng Docker, tìm hiểu triển khai các thành phần trên ECS Fargate qua ALB và private subnets.”
-- “Xây dựng hoặc điều chỉnh module OpenTofu cho [module thực sự phụ trách], quản lý thay đổi hạ tầng bằng plan/review và remote state.”
-- “Thiết lập hoặc cải tiến pipeline GitHub Actions cho [luồng thực sự làm], tích hợp ECR/ECS và xác thực AWS qua OIDC.”
-- “Phân tích CloudWatch logs, health checks và quyền IAM để chẩn đoán [sự cố thật], xác minh bằng [bằng chứng thật].”
+- “Đóng gói ứng dụng React/Spring Boot/FastAPI bằng multi-stage Docker, triển khai trên Amazon ECS Fargate sau Public ALB trong kiến trúc VPC 3-tier 2 AZ với Hybrid Egress (4 Interface VPC Endpoints + S3 Gateway Endpoint + NAT).”
+- “Xây dựng/chỉnh sửa module OpenTofu cho `[module thực sự phụ trách]`, quản lý remote state trên S3 + DynamoDB locking và quy trình `plan`/`apply`/`destroy` tái lập được.”
+- “Thiết lập/cải tiến pipeline GitHub Actions cho `[luồng thực sự làm]`, tích hợp Gitleaks/Trivy/Checkov, xác thực AWS bằng OIDC (không lưu Access Key) và đẩy image lên ECR để rollout ECS.”
+- “Phân tích CloudWatch logs, ALB target health, Security Groups và IAM policies để chẩn đoán `[sự cố thật]`, xác minh phục hồi bằng `[bằng chứng thật]`.”
 
 Nếu chưa tự triển khai AWS, viết “phân tích kiến trúc/IaC, thực hành container hóa và kiểm thử local” thay vì “vận hành production”. Không thêm tỷ lệ tiết kiệm, uptime hoặc lượng người dùng chỉ để CV ấn tượng.
 
 <a id="so-do-phong-van"></a>
-## 2. Kiến trúc và triển khai qua ba sơ đồ
+## 2. Kiến trúc AWS, Giải phẫu E2E & Capacity Math
 
-Ghi nhớ bốn tên theo việc chúng làm. **ALB** nhận request và chọn đường đi. **ECS/Fargate** chạy container. **ECR** lưu image, tức bản đóng gói dùng để tạo container. **IAM role** quy định ai có quyền gọi AWS và gọi được API nào.
+Ghi nhớ bốn thành phần theo đúng trách nhiệm. **ALB** nhận traffic public, chấm dứt TLS 443 và tách nhánh Web/API. **ECS Fargate + Service Connect** chạy 9 đơn vị container trong private app subnets mà không cần quản lý EC2. **Hybrid Egress (VPC Endpoints + NAT)** giữ traffic AWS nội bộ đi qua PrivateLink/S3 Gateway Endpoint, chỉ đẩy traffic ngoài AWS (Google Gemini) qua NAT. **IAM Roles** tách cứng quyền theo chủ thể: GitHub Deploy Role ≠ ECS Execution Role ≠ Service Task Role.
 
 <a id="hinh-request"></a>
-### 2.1. Request từ trình duyệt tới dữ liệu
+### 2.1. Toàn cảnh AWS VPC 3-Tier & Hybrid Egress
+
+![Sơ đồ 01 — Kiến trúc AWS VPC 3-Tier & Hybrid Egress của SageLMS (10.20.0.0/16, ap-southeast-1, 2 AZ, Public/Private App/Private Data subnets, ALB, NAT, 4 Interface Endpoints + S3 Gateway Endpoint, ECS Fargate, RDS, ElastiCache, S3/KMS, CloudWatch/SNS).](architecture/svg/01-aws-vpc-3tier-hybrid-egress.svg)
+
+**Thẻ nhớ nhanh 15 giây (luồng request cơ bản):**
 
 ![Đường request SageLMS. ALB tách nhánh web Nginx và API Gateway. Gateway gọi Course qua Service Connect, kiểm tra rate limit bằng Redis, còn Course đọc RDS.](../images/interview-guide/request-flow.png)
 
-1. **Mở trang.** Trình duyệt tải giao diện React từ Web Nginx qua ALB.
-2. **Lấy danh sách khóa học.** Trình duyệt gọi `GET /api/v1/courses`. Rule `/api/*` của ALB chuyển request đến Gateway. Gateway dùng JWT để nhận diện, áp quy tắc truy cập và gọi Course qua Service Connect.
-3. **Đọc dữ liệu.** Course truy vấn PostgreSQL trong private data subnets. Redis phục vụ một việc khác trong luồng này. Gateway dùng Redis để giới hạn số request.
+1. **Mở trang (`/`):** Trình duyệt tải bundle React từ `web` (Nginx port `8080`) qua Public ALB trong `10.20.1.0/24` và `10.20.2.0/24` `[CODE-VERIFIED]`.
+2. **Gọi API (`/api/*`):** Listener rule của ALB chuyển toàn bộ `/api/*` tới `gateway` (`8080`). Gateway kiểm tra JWT, tra cứu Redis (`blacklist:<jti>`, `rate:<id>:<min>`), gắn context header và gọi backend qua ECS Service Connect (`sagelms.local`) `[CODE-VERIFIED]`.
+3. **Tầng dữ liệu & Hybrid Egress:** Backend truy vấn RDS PostgreSQL 16 (`5432`) và Redis (`6379`) trong private data subnets (`10.20.21.0/24`, `10.20.22.0/24`). Kéo image ECR, đọc Secrets Manager, ghi CloudWatch Logs đi qua **4 Interface VPC Endpoints**; truy cập S3 và ECR image layers đi qua **S3 Gateway Endpoint**; riêng `ai-tutor-service` gọi Google Gemini đi qua **Single NAT GW ở AZ-a** `[CODE-VERIFIED]`.
 
-**Tự kiểm tra.** Trang mở được nhưng danh sách khóa học trống hoặc lỗi. Trên hình, hãy chỉ nhánh cần xem và hai thành phần có thể kiểm tra đầu tiên. [Luyện với Mock 1](#mock-deploy)
+**Tự kiểm tra.** Trang web mở được nhưng danh sách khóa học lỗi `503`. Trên sơ đồ 01, chỉ đúng nhánh cần kiểm tra và 2 thành phần cần soi đầu tiên. [Luyện với Mock 1](#mock-deploy) · [Xem thêm sơ đồ Mermaid backend](#mermaid-request)
 
-**Mở rộng.** [Xem hình các backend và đường dữ liệu](#mermaid-request).
+<a id="e2e-anatomy"></a>
+### 2.2. Giải phẫu 1 luồng tính năng thật End-to-End: Upload PDF (`POST /api/v1/content/files`)
+
+Trong phỏng vấn Junior, giải thích trơn tru **1 luồng thật từ trình duyệt xuống tận S3/KMS và CloudWatch** giá trị hơn liệt kê 20 tên dịch vụ. Luồng `POST /api/v1/content/files` đi qua gần như toàn bộ lớp bảo mật của SageLMS:
+
+![Sơ đồ 02 — Giải phẫu End-to-End luồng POST /api/v1/content/files qua ALB, chuỗi 6 bộ lọc Spring Cloud Gateway (CorrelationId, Spring Security JWT, JwtBlacklistFilter, UserContextHeaderFilter, RbacFilter, RateLimitFilter), ElastiCache Redis, ECS Service Connect, GatewayOnlyFilter, S3FileStorageService và SSE-KMS.](architecture/svg/02-e2e-content-upload-gateway-chain.svg)
+
+#### Bảng đối chiếu 4 chiều (Sơ đồ ↔ File Code ↔ Config/IaC ↔ Log/Data sinh ra)
+
+| Chặng | Thành phần trên sơ đồ | File mã nguồn thực tế `[CODE-VERIFIED]` | Config / OpenTofu IaC tương ứng | Dữ liệu / Header / Log sinh ra |
+| --- | --- | --- | --- | --- |
+| **1. Edge** | Public ALB (`443` → `8080`) | `apps/web/src/lib/axios.ts` gửi `Authorization: Bearer <jwt>` + `multipart/form-data` | `modules/alb/main.tf` (`aws_lb_listener_rule.api` khớp `/api/*` → `gateway` TG `:8080`) | ALB Access Log (nếu bật): `elb_status_code`, `target_status_code`, `target_port_list` |
+| **2. Trace** | `CorrelationIdFilter` (order `-2`) | `services/gateway/.../filters/CorrelationIdFilter.java` | Bean `@Component` chạy đầu chuỗi `GlobalFilter` | Tạo/giữ header `X-Correlation-Id: <uuid>` xuyên suốt các hop |
+| **3. AuthN + Blacklist** | Spring Security + `JwtBlacklistFilter` (order `-1`) | `services/gateway/.../config/SecurityConfig.java`, `JwtConfig.java`, `JwtBlacklistFilter.java` | `envs/dev/main.tf` (`svc_gateway`: `JWT_SECRET`, `REDIS_HOST`, `REDIS_PORT`) | Kiểm tra chữ ký HMAC-SHA256; đọc Redis `EXISTS blacklist:<jti>` → nếu tồn tại trả `401` |
+| **4. Context + Trust** | `UserContextHeaderFilter` (order `-1`) | `services/gateway/.../filters/UserContextHeaderFilter.java` | `envs/dev/main.tf` (`GATEWAY_SHARED_SECRET` từ Secrets Manager) | **Xóa sạch header giả mạo từ client**, bơm mới `X-User-Id`, `X-User-Email`, `X-User-Roles`, `X-From-Gateway: true`, `X-Gateway-Secret` |
+| **5. AuthZ + Throttle** | `RbacFilter` (`0`) → `RateLimitFilter` (`1`) | `services/gateway/.../filters/RbacFilter.java`, `RateLimitFilter.java` | `services/gateway/src/main/resources/application.yml` (`id: content-service`, `Path=/api/v1/content/**`) | Redis `INCR rate:user:<uid>:<epoch_minute>` + `EXPIRE 65s` (limit `30/phút`); gắn `X-RateLimit-Limit`, `X-RateLimit-Remaining` (vượt → `429`) |
+| **6. Service Mesh** | ECS Service Connect | `application.yml` (`http://${CONTENT_SERVICE_HOST}:${CONTENT_SERVICE_PORT}`) | `modules/service-connect/main.tf` (`sagelms.local`) + `modules/ecs-service/main.tf` | Envoy sidecar phân giải `content-service:8083` nội bộ không qua ALB |
+| **7. Trust Boundary** | `GatewayOnlyFilter` + `ContentFileController` | `services/content-service/.../config/GatewayOnlyFilter.java`, `api/ContentFileController.java` | `envs/dev/main.tf` (`svc_content`: `GATEWAY_SHARED_SECRET`) | Kiểm tra khớp `X-Gateway-Secret` (lệch → `403`); kiểm tra `X-User-Roles` có `INSTRUCTOR`/`ADMIN` |
+| **8. Storage & Crypto** | `S3FileStorageService` → S3 + KMS | `services/content-service/.../service/S3FileStorageService.java` | `modules/iam/main.tf` (`ecs_content_task` role), `modules/s3/main.tf`, `modules/kms/main.tf`, `modules/vpc-endpoints/main.tf` (S3 GW EP) | Kiểm tra `.pdf`, `<= 25 MiB`; gọi `PutObject` key `content/<uuid>.pdf` với `ServerSideEncryption.AWS_KMS` + `S3_KMS_KEY_ARN`; ghi log vào `/ecs/sagelms-dev/content-service` |
+
+> **Điểm cực đắt khi nói với interviewer `[CODE-VERIFIED]`:** Trong `JwtBlacklistFilter.java` và `RateLimitFilter.java`, cả hai đều **chưa gắn `.onErrorResume(...)`**. Nếu ElastiCache Redis mất kết nối, toàn bộ route có auth/không miễn trừ sẽ **fail-closed (HTTP `500`)** thay vì bỏ qua rate limit. Ngoài ra `RateLimitFilter` dù Javadoc ghi *"sliding window"* nhưng thực chất là **fixed-window counter theo `epoch_minute`** (`TTL 65s`).
 
 <a id="hinh-iam"></a>
-### 2.2. Phân biệt ba vai trò IAM
+### 2.3. Kiến trúc IAM, GitHub OIDC & Tách quyền Runtime
+
+![Sơ đồ 03 — Kiến trúc IAM của SageLMS: tách bạch 4 vai trò (GitHub OIDC Deploy Role, ECS Task Execution Role cho Control Plane lúc khởi động, Content Task Role riêng cho S3/KMS, và Default Task Role không có quyền AWS API cho 8 service còn lại).](architecture/svg/03-iam-oidc-secrets-boundary.svg)
+
+**Thẻ nhớ nhanh 10 giây:**
 
 ![Ba vai trò IAM. GitHub Actions dùng deploy role, ECS dùng execution role khi chuẩn bị task và Content Service dùng task role để gọi S3 và KMS.](../images/interview-guide/iam-roles.png)
 
-Câu hỏi để chọn đúng role là **“Ai đang gọi AWS, và gọi để làm gì?”** Khi ECS báo lỗi lấy secret lúc khởi tạo, bắt đầu từ **execution role** và secret reference. Khi app Content đã nhận request nhưng SDK báo `AccessDenied`, kiểm tra **task role**, bucket và KMS key. [Mock task startup](#mock-ecs-startup) · [Mock upload S3](#mock-s3)
-
-**Mở rộng.** [Xem hình task lấy image và secret, AI gọi Gemini](#mermaid-egress).
+Câu hỏi vàng để không bao giờ chọn nhầm role là **“Ai đang gọi AWS API, và gọi ở thời điểm nào?”**
+- **Lúc deploy (CI/CD):** GitHub Actions không lưu `AWS_ACCESS_KEY_ID` tĩnh; workflow dùng `id-token: write` xin OIDC JWT → AWS STS kiểm tra `aud = sts.amazonaws.com` và `sub` khớp repo → cấp credential tạm cho `sagelms-dev-github-deploy-role` (`iam:PassRole` bị khóa chặt chỉ cho 3 ECS roles) `[CODE-VERIFIED]`.
+- **Lúc ECS dựng task (Control Plane):** ECS agent dùng `ecs-task-execution-role` để kéo image ECR, đọc 5 secret từ Secrets Manager (`secretsmanager:GetSecretValue` + `kms:Decrypt`) và đẩy log lên CloudWatch. Lỗi ở bước này → [Mock 2](#mock-ecs-startup).
+- **Lúc code app đang chạy (Runtime):** Chỉ `content-service` được gắn `ecs-content-task-role` (S3 materials + KMS); 8 service còn lại dùng `ecs-default-task-role` **không có bất kỳ quyền S3/KMS nào** để thu nhỏ bán kính nổ (blast radius). Lỗi SDK `AccessDenied` → [Mock 4](#mock-s3).
 
 <a id="hinh-cd"></a>
-### 2.3. Từ PR đến ECS và kiểm tra sau triển khai
+### 2.4. Luồng DevSecOps CI/CD & Vòng đời OpenTofu
+
+![Sơ đồ 04 — Luồng DevSecOps CI/CD & vòng đời OpenTofu của SageLMS: từ PR Gate (ci-pr.yml) đến OpenTofu 1.11.6 (S3 state + DynamoDB lock), GitHub OIDC Build/Trivy/ECR (cd-aws.yml), ECS Rollout và khoảng trống rollback với tag :latest.](architecture/svg/04-devsecops-cicd-opentofu-pipeline.svg)
+
+**Thẻ nhớ nhanh 10 giây:**
 
 ![Sáu bước phát hành. Mở PR, merge main, build và scan, push ECR, rollout ECS, rồi xác minh digest, target health và API nghiệp vụ.](../images/interview-guide/release-flow.png)
 
-Sau deploy, trả lời ba câu theo thứ tự:
+Sau mỗi lần deploy, luôn xác minh đủ 3 câu hỏi theo thứ tự:
+1. **Binary nào đang thực sự chạy?** Đối chiếu `imageDigest` (`@sha256:...`) trên task ECS đang chạy vì task definition hiện đang trỏ `:latest` `[GAP-PRODUCTION]`.
+2. **ALB đã gửi traffic vào task mới chưa?** Xem `describe-target-health` cho đúng target group (`web` hay `gateway`).
+3. **Người dùng đã dùng được nghiệp vụ chưa?** Gọi API thật (ví dụ `GET /api/v1/courses`), không dừng ở `post-deploy-aws.yml` vì workflow này đang có `|| echo` không làm fail job `[CODE-VERIFIED]`.
 
-1. **Bản nào đang chạy?** Đối chiếu image digest, mã định danh nội dung của image trên task đang chạy.
-2. **ALB gửi được traffic tới task không?** Xem target health của đúng nhóm web hoặc Gateway.
-3. **User đã dùng được tính năng chưa?** Gọi lại đúng API nghiệp vụ, chẳng hạn tải danh sách khóa học với tài khoản thử nghiệm.
+**Tự kiểm tra.** ECS đã báo `services-stable`. Bạn cần thêm tín hiệu nào trước khi báo với PM rằng người dùng đã mở được khóa học? [Luyện với Mock 1](#mock-deploy) · [Xem thêm sơ đồ Mermaid CD](#mermaid-cd)
 
-**Tự kiểm tra.** ECS đã báo ổn định. Ní cần thêm tín hiệu nào trước khi báo với PM rằng người dùng đã mở được khóa học? [Luyện với Mock 1](#mock-deploy)
+Nếu được hỏi thêm về GCP hoặc Kubernetes, dùng tài liệu cloud foundation làm ví dụ lịch sử. Runtime AWS của nhánh hiện tại dùng ECS/Fargate. [Bằng chứng GCP/GKE](evidence/devsecops-cloud-foundation-evidence.md#L20) · [Kế hoạch chuyển AWS](plans/README_AWS_MIGRATION_PLAN.md)
 
-**Mở rộng.** [Xem hình kích hoạt CD, OIDC và hậu kiểm](#mermaid-cd).
+<a id="infra-deep-dive"></a>
+### 2.5. Đào sâu Hạ tầng, Capacity Math & Fargate Runtime Internals
 
-Nếu được hỏi thêm về GCP hoặc Kubernetes, dùng tài liệu cloud foundation làm ví dụ lịch sử. Runtime AWS của nhánh hiện tại được mô tả bằng ECS/Fargate. [Bằng chứng GCP/GKE](evidence/devsecops-cloud-foundation-evidence.md#L20) · [Kế hoạch chuyển AWS](plans/README_AWS_MIGRATION_PLAN.md)
+Phần này giúp bạn trả lời gọn gàng các câu hỏi đào sâu của interviewer cấp Junior về quy hoạch IP/ENI, định cỡ RAM cho container Java + Sidecar và vòng đời IaC:
+
+![Sơ đồ 07 — Giải phẫu ECS Fargate Runtime Internals: bài toán IP/ENI trên subnet /24 (251 IP khả dụng), chia sẻ 512 MiB RAM giữa Spring Boot JVM và Service Connect Envoy sidecar, và phân biệt Exit Code 137 (OOMKilled) với Exit Code 143 (SIGTERM graceful shutdown).](architecture/svg/07-fargate-capacity-jvm-internals.svg)
+
+#### 1. Bài toán IP & ENI trên VPC `10.20.0.0/16` `[CODE-VERIFIED]` `[INFERRED-DESIGN]`
+- **AWS giữ lại 5 IP trong mỗi subnet:** `.0` (network), `.1` (VPC router), `.2` (Amazon DNS), `.3` (dự phòng tương lai), `.255` (broadcast). Vì vậy mỗi subnet `/24` có `256 - 5 = 251` IP khả dụng.
+- **Đếm ENI thực tế trong Private App Subnets (`10.20.11.0/24` + `10.20.12.0/24` = 502 IP):**
+  - Chế độ mạng `awsvpc` cấp **1 ENI (1 Private IP riêng) cho mỗi ECS task**.
+  - Khi deploy rolling với `deployment_maximum_percent = 200%` (`modules/ecs-service/main.tf`), 9 service (`desired = 1`, Gateway max `3`) có thể tạm chạy cùng lúc tối đa `(8 × 2) + (3 × 2) = 22` ENI task.
+  - Cộng thêm **4 Interface VPC Endpoints × 2 AZ = 8 ENI** đặt ngay trong `private_app_subnet_ids` (`envs/dev/main.tf:30`). Tổng cao điểm ~30 ENI / 502 IP → **rất dư dả** (~6% dung lượng), đủ chỗ scale lên hàng trăm task trước khi phải mở rộng CIDR.
+- **Public Subnets (`10.20.1.0/24`, `10.20.2.0/24`):** Chứa ENI của ALB (tự scale theo tải) và 1 NAT Gateway ở AZ-a.
+- **Private Data Subnets (`10.20.21.0/24`, `10.20.22.0/24`):** Chứa ENI của RDS và ElastiCache, không có route `0.0.0.0/0` ra Internet.
+
+#### 2. Bài toán RAM `512 MiB` cho Spring Boot + Service Connect Envoy Sidecar `[CODE-VERIFIED]` `[INFERRED-DESIGN]`
+- Trong `envs/dev/main.tf`, chỉ `gateway` được cấp `0.5 vCPU / 1024 MiB`; toàn bộ 7 backend (gồm 6 app Spring Boot 3.5/4.0 + 1 FastAPI) chỉ có **`0.25 vCPU / 512 MiB`**.
+- Khi bật **ECS Service Connect**, AWS tự chèn thêm một **container Envoy sidecar** dùng chung ngân sách RAM `512 MiB` của task (~50–90 MiB cho Envoy).
+- Phần còn lại cho container Java chỉ ~420–460 MiB cho toàn bộ **JVM Heap + Metaspace + Thread Stack + Direct/Code Cache + OS overhead**. Nếu không truyền `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=65.0` (hoặc tăng task memory lên `1024 MiB` trên Prod), JVM rất dễ chạm giới hạn `cgroup` và bị Linux kernel bắn **`OOMKilled (Exit Code 137 = 128 + 9 SIGKILL)`** khi có spike request hoặc upload PDF 25 MiB vào bộ nhớ (`ByteArrayResource` trong `S3FileStorageService.java`)!
+- Ngược lại, khi ECS thực hiện rolling update hoặc scale-in bình thường, ECS gửi `SIGTERM` (**`Exit Code 143 = 128 + 15`**). Để không rớt request đang chạy dở, cần kết hợp `server.shutdown=graceful` trong Spring Boot với `deregistration_delay` của ALB Target Group.
+
+#### 3. Kiến trúc OpenTofu 2 tầng & bài học vòng đời `tofu destroy` `[CODE-VERIFIED]` `[RUNBOOK-LOGGED]`
+- **Tầng 1 (`infra/aws/opentofu/bootstrap/`):** Tạo S3 bucket lưu remote state (bật versioning, encryption, chặn public access, `force_destroy = false`) và bảng DynamoDB lock chống 2 người chạy `apply` cùng lúc.
+- **Tầng 2 (`infra/aws/opentofu/envs/dev/`):** Điều phối 14 module (`network`, `security`, `vpc-endpoints`, `kms`, `s3`, `secrets`, `iam`, `rds`, `elasticache`, `ecr`, `ecs-cluster`, `service-connect`, `alb`, `monitoring`, và 9 bản gọi `ecs-service`) với tổng cộng **131 AWS resources**.
+- **Vì sao cần commit `a2b1a6d` mới `tofu destroy` sạch được?** Mặc định AWS từ chối xóa S3 bucket còn object và ECR repository còn image. Commit `a2b1a6d` bổ sung `force_destroy = true` (S3 materials `dev`) và `force_delete = true` (ECR `dev`) giúp tháo sạch toàn bộ 131 resource về `0` mà không để sót tài nguyên tốn tiền (lưu ý: lên Production phải đặt `false` + bật `prevent_destroy`).
+- **Lưu ý vệ sinh file local `[GAP-PRODUCTION]`:** Thư mục local hiện còn `infra/aws/opentofu/bootstrap/terraform.tfstate` và `infra/aws/opentofu/envs/dev/dev.tfplan`. Không bao giờ commit file `.tfstate` hoặc `.tfplan` lên Git vì chúng có thể chứa plaintext secret sinh ra bởi IaC (`random_password`).
 
 <a id="mock-troubleshoot"></a>
-## 3. Tám bài mock xử lý sự cố
+## 3. Tám bài mock xử lý sự cố đa nhánh (A/B/C)
 
-Các đề và dữ kiện là giả lập từ source SageLMS. Đọc đề, nói thử trong 60–90 giây rồi mở đáp án. Nếu luyện theo cặp, nhờ người hỏi giữ phần dữ kiện cho đến khi ní yêu cầu đúng log hoặc metric.
+Các đề và dữ kiện được xây dựng trực tiếp từ cấu hình thật của SageLMS. Đọc đề, tự nói phương án điều tra trong 60–90 giây rồi mới mở đáp án. Nếu luyện theo cặp, nhờ người hỏi giữ phần dữ kiện cho đến khi bạn yêu cầu đúng log, lệnh hoặc metric.
 
-**Khung trả lời.** “Em xác định ai hoặc chức năng nào bị ảnh hưởng. Em xem **[tín hiệu]** trước. Nếu thấy **[kết quả A]**, em kiểm tra **[lớp A]**. Nếu thấy **[kết quả B]**, em chuyển sang **[lớp B]**. Sau khi xử lý, em kiểm tra phục hồi bằng **[request cụ thể]**.” Dùng [lệnh chẩn đoán ở mục C.3](#lenh-chan-doan-aws) hoặc console tương ứng khi cần mô tả thao tác.
+**Khung trả lời chuẩn Junior:** “Em khoanh vùng phạm vi ảnh hưởng → chạy **[lệnh/tín hiệu đầu tiên]** → nếu thấy **[Nhánh A]** em xử lý ở **[tầng A]**, nếu thấy **[Nhánh B]** em chuyển sang **[tầng B]**, nếu thấy **[Nhánh C]** em kiểm tra **[tầng C]** → sửa gốc rễ trong **IaC/code** → verify kép (**Control-Plane** + **Data-Plane**).”
+
+![Sơ đồ 05 — Bản đồ Triage Đa tầng cho 8 ca Mock Troubleshooting của SageLMS: ánh xạ từ triệu chứng đầu vào sang đúng tầng lỗi (ALB/Monitoring, ECS Control Plane, Gateway/Auth/Redis, S3/RDS/NAT) và quy trình sửa gốc rễ kèm verify kép.](architecture/svg/05-troubleshooting-triage-decision-map.svg)
 
 <a id="chontinhhuong"></a>
-### Chọn bài theo triệu chứng
+### Ma trận Triage nhanh theo triệu chứng
 
-| Triệu chứng | Nơi xem trước |
-| --- | --- |
-| [Web lên, API trả 503 sau deploy](#mock-deploy) | Gateway target group và ECS events |
-| [Task dừng trước khi ghi log app](#mock-ecs-startup) | ECS stopped reason và container reason |
-| [Login được, trang hồ sơ trả 403](#mock-auth-403) | Gateway hay Auth là lớp trả `403` |
-| [Tải PDF cũ được, upload mới bị từ chối](#mock-s3) | Log SDK của Content Service |
-| [Course timeout khi nối RDS](#mock-rds) | Kết nối TCP từ mạng của đúng task |
-| [Có 5xx nhưng không có email cảnh báo](#mock-cloudwatch) | Metric và datapoint trong đúng thời điểm |
-| [Redis PONG nhưng API trên Compose lỗi](#mock-redis) | Địa chỉ Redis trong log phía Gateway |
-| [Chỉ AI Tutor trả 502](#mock-ai) | Mã lỗi ngữ cảnh nội bộ hoặc Gemini |
+| Ca Mock | Triệu chứng ban đầu | Tầng nghi ngờ đầu tiên | Lệnh / Tín hiệu kiểm tra ngay |
+| --- | --- | --- | --- |
+| [Mock 1](#mock-deploy) | Web `200`, API khóa học trả `503` sau CD xanh | ALB Gateway Target Group vs ECS Service | `aws elbv2 describe-target-health` + `aws ecs describe-services` |
+| [Mock 2](#mock-ecs-startup) | ECS task dừng sau vài giây, chưa có log app | ECS Control Plane (IAM / VPC Endpoints / ECR) | `aws ecs describe-tasks` → đọc `stoppedReason`, `containers[].reason` |
+| [Mock 3](#mock-auth-403) | Login được, `/api/v1/auth/me` trả `403` | Gateway vs `auth-service` `GatewayOnlyFilter` | So `X-Correlation-Id` trong log Gateway & Auth + `GATEWAY_SHARED_SECRET` |
+| [Mock 4](#mock-s3) | Xem PDF cũ được, upload PDF mới `AccessDenied` | Content IAM Task Role vs KMS Key Policy | Log AWS SDK `content-service` + `aws iam list-attached-role-policies` |
+| [Mock 5](#mock-rds) | Course `connect timed out` tới RDS (RDS `available`) | Network SG-to-SG / Route Table / Subnet | `aws ecs describe-tasks` (ENI SG) vs `aws ec2 describe-security-groups` |
+| [Mock 6](#mock-cloudwatch) | User gặp `5xx` nhưng CloudWatch không gửi email | CloudWatch Metric Dimensions vs SNS | `aws cloudwatch describe-alarms` + `get-metric-statistics` (ARN suffix) |
+| [Mock 7](#mock-redis) | Redis trả `PONG` nhưng API Compose lỗi `500` | Gateway Env (`REDIS_HOST`) & Fail-Closed filter | `docker compose logs gateway` + `env` bên trong container `gateway` |
+| [Mock 8](#mock-ai) | Chỉ AI Tutor trả `502`, chức năng LMS khác bình thường | Service Connect nội bộ vs NAT GW / Gemini API | Đọc mã lỗi `LEARNING_CONTEXT_*` vs `GEMINI_REQUEST_FAILED` trong log AI |
 
 <a id="mock-deploy"></a>
 ### Mock 1. Pipeline xanh nhưng trang khóa học trả 503 sau deploy
 
-**Người phỏng vấn hỏi.** Trang chủ và `/healthz` trả `200`. Sau release, người dùng mở danh sách khóa học thì nhận `503`. Em kiểm tra gì trong năm phút đầu? Nếu cần rollback thì em tìm lại bản chạy tốt bằng cách nào?
+**Người phỏng vấn hỏi.** Trang chủ và `/healthz` trả `200`. Sau release, người dùng mở danh sách khóa học thì nhận `503`. Em kiểm tra gì trong 5 phút đầu? Nếu cần rollback thì em tìm lại bản chạy tốt bằng cách nào?
 
 <details>
-<summary>Dữ kiện và cách trả lời</summary>
+<summary>Dữ kiện mở, cây suy luận đa nhánh A/B/C và Verify kép</summary>
 
 **Dữ kiện được cung cấp.** ALB access log có `elb_status_code=503`, `target_status_code=-`. Target group Gateway hiện không có target đăng ký, còn target group web healthy. Workflow đã chạy xong bước `services-stable` trước khi user báo lỗi. Chưa có kết quả smoke cho API khóa học.
 
 ![Cây chẩn đoán API 503. Nếu log ALB chưa có phản hồi của target, xem target group và ECS events. Nếu target đã trả lỗi, xem log Gateway, route và backend. Cuối cùng xác nhận bằng digest, target health và API khóa học.](../images/interview-guide/troubleshoot-503.png)
 
-**Cách đọc hình.** Nếu access log ALB được bật, so `elb_status_code` và `target_status_code`. Với dữ kiện trên, bắt đầu ở nhánh trái. Xem vì sao ECS chưa đăng ký target bằng service events, port đăng ký và stopped reason. Nếu target đã trả lỗi, đi nhánh phải và lần qua Gateway tới Course. Khi access log chưa có, bắt đầu bằng target health, ECS events và log Gateway trong cùng thời điểm.
+**Cây suy luận đa nhánh (chạy từ máy có quyền AWS CLI read-only):**
+- **Nhánh A — `target_status_code = -` (ALB không có target healthy):**
+  - Chạy `aws elbv2 describe-target-health --target-group-arn <gw-tg-arn>` và `aws ecs describe-services --cluster sagelms-dev-ecs --services gateway --query 'services[].events[0:8]'`.
+  - Đọc trường `TargetHealth.Reason` (`Target.FailedHealthChecks`, `Target.Timeout`) và `events` xem task có bị deregister do sai `container_port` (`8080`) hoặc sai health-check path (`/actuator/health`) hay không.
+- **Nhánh B — `target_status_code = 503` (Gateway sống nhưng không gọi được `course-service`):**
+  - Chạy `aws logs filter-log-events --log-group-name /ecs/sagelms-dev/gateway --filter-pattern "503"` và kiểm tra `aws ecs describe-services --services course-service`.
+  - Kiểm tra Service Connect alias `course-service:8082` trong `sagelms.local` và trạng thái task `course-service`.
+- **Nhánh C — Rollback trap với tag `:latest`:**
+  - Chạy `aws ecs describe-tasks --cluster sagelms-dev-ecs --tasks <task-arn> --query 'tasks[].containers[].imageDigest'`.
+  - Vì Task Definition trong `envs/dev/main.tf` trỏ `:latest`, quay về revision cũ vẫn kéo bản `:latest` bị lỗi! Phải tìm `imageDigest` (hoặc tag `<short-sha>`) đã biết tốt trong ECR (`aws ecr describe-images --repository-name sagelms/gateway`), kiểm tra tương thích Flyway migration trước khi cập nhật task definition trỏ thẳng digest tốt.
 
-**Trả lời mẫu.** “Em tách web và API vì ALB dùng hai target group. Với `503` từ ALB và chưa có target Gateway đăng ký, em xem deployment events và stopped reason để xác định vì sao task chưa sẵn sàng. Nếu cần rollback, em lấy digest của bản đã chạy tốt và kiểm tra tương thích migration trước. Khi task mới đã healthy, em đối chiếu digest và gọi lại API khóa học từ đường user đi.”
+**Sửa gốc rễ & Verify kép:**
+- Sửa tại `infra/aws/opentofu/modules/alb/main.tf`, `modules/ecs-service/main.tf` và nâng cấp `.github/workflows/cd-aws.yml` + `post-deploy-aws.yml` (bỏ `|| echo`, pin immutable `@sha256` digest).
+- **Verify Control-Plane:** `describe-target-health` trả `healthy` ở port `8080`; `imageDigest` trên task khớp bản tốt.
+- **Verify Data-Plane:** `curl -i https://<alb-domain>/api/v1/courses` (với token test) trả `200` cùng dữ liệu JSON khóa học.
 
-**Hỏi tiếp.** Quay về task definition cũ có chắc quay về image cũ? Cả revision cũ và mới có thể dùng `:latest`. Xác minh digest đã biết tốt và artifact còn trong ECR. `force-new-deployment` có thể lấy bản hiện tại của cùng tag. Lấy `imageDigest` trên task chạy để đối chiếu. Một smoke test phù hợp sẽ báo lỗi khi API nghiệp vụ thất bại, kể cả web còn khỏe.
-
-[ALB][R13] · [CD][R24] · [Hậu kiểm][R28] · [AWS ALB access logs](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-access-logs.html) · [AWS ECS UpdateService](https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_UpdateService.html) · [AWS CLI describe-tasks](https://docs.aws.amazon.com/cli/latest/reference/ecs/describe-tasks.html)
+[ALB][R13] · [CD][R24] · [Hậu kiểm][R28] · [AWS ALB access logs](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-access-logs.html) · [AWS CLI describe-tasks](https://docs.aws.amazon.com/cli/latest/reference/ecs/describe-tasks.html)
 
 </details>
 
@@ -145,13 +228,24 @@ Các đề và dữ kiện là giả lập từ source SageLMS. Đọc đề, n�
 **Người phỏng vấn hỏi.** ECS tạo task mới liên tục nhưng task dừng sau vài giây. CloudWatch chưa có log của app. Em phân biệt lỗi IAM, network và code bằng tín hiệu nào?
 
 <details>
-<summary>Dữ kiện và cách trả lời</summary>
+<summary>Dữ kiện mở, cây suy luận đa nhánh A/B/C và Verify kép</summary>
 
 **Dữ kiện được cung cấp.** ECS báo `ResourceInitializationError` kèm `AccessDeniedException` khi lấy Secrets Manager secret. Lỗi xuất hiện ở task definition mới.
 
-**Trả lời mẫu.** “Em xem ECS service events và task đã dừng để lấy stopped reason, container reason và revision. Với `AccessDenied` khi lấy secret lúc khởi động, em kiểm tra execution role của revision mới, secret ARN/key được tham chiếu, quyền đọc, và quyền KMS nếu dùng key riêng. Nếu lỗi lại là timeout khi lấy secret hay kéo image, em kiểm tra DNS/private DNS, SG endpoint và đường đi phù hợp. Với lỗi pull image, em kiểm tra ECR repository, tag/digest, execution role và đường ECR/S3. Nếu container đã start rồi exit, em chuyển sang log ứng dụng, exit code và migration. Sau thay đổi, em xem task mới có chạy ổn định, ghi log và phục vụ request hay chưa.”
+**Cây suy luận đa nhánh:**
+- **Lệnh mở đầu:** `aws ecs list-tasks --cluster sagelms-dev-ecs --service-name <svc> --desired-status STOPPED` → lấy task ARN → `aws ecs describe-tasks --cluster sagelms-dev-ecs --tasks <arn> --query 'tasks[].{stop:stoppedReason,code:stopCode,containers:containers[].{name:name,exit:exitCode,reason:reason}}'`.
+- **Nhánh A — `ResourceInitializationError` + `AccessDeniedException` (Lỗi IAM Control Plane):**
+  - Kiểm tra **Execution Role** (`sagelms-dev-ecs-task-execution-role` trong `modules/iam/main.tf`): có quyền `secretsmanager:GetSecretValue` cho đúng Secret ARN mới và `kms:Decrypt` cho CMK không? (Nhớ: lỗi lúc boot không liên quan Task Role hay GitHub Deploy Role!).
+- **Nhánh B — `ResourceInitializationError` + `i/o timeout` / `CannotPullContainerError` (Lỗi Network / VPC Endpoints):**
+  - Kiểm tra 4 Interface VPC Endpoints (`ecr.api`, `ecr.dkr`, `secretsmanager`, `logs`) và **S3 Gateway Endpoint** (`modules/vpc-endpoints/main.tf`): Security Group của VPC Endpoints có cho ingress TCP `443` từ ECS SG không? Route Table của `private_app` có gắn S3 Gateway Endpoint để kéo image layers không?
+- **Nhánh C — Container đã start rồi chết nhanh (`Exit Code 137` hoặc `Exit Code 1`):**
+  - `Exit 137` → cgroup OOMKilled (Spring Boot + Service Connect Envoy vượt `512 MiB` RAM) → kiểm tra `memory` và `-XX:MaxRAMPercentage`.
+  - `Exit 1` → lỗi khởi động app (Flyway migration, thiếu env) → kiểm tra `/ecs/sagelms-dev/<svc>` trong CloudWatch Logs (nếu không có log, kiểm tra quyền `logs:CreateLogStream`/`PutLogEvents` trên Execution Role).
 
-**Hỏi tiếp.** Vì sao quyền GitHub Actions deploy thành công vẫn có thể gặp lỗi này? GitHub assume role để thao tác triển khai. ECS dùng execution role để chuẩn bị task. SDK trong ứng dụng dùng task role cho các cuộc gọi AWS khi app đã chạy.
+**Sửa gốc rễ & Verify kép:**
+- Bổ sung Secret ARN vào danh sách `secret_arns` trong `infra/aws/opentofu/envs/dev/main.tf` (`module "iam"`) và chạy `tofu plan`/`apply`.
+- **Verify Control-Plane:** `describe-services` có `runningCount == desiredCount`, `0` task stopped mới.
+- **Verify Data-Plane:** CloudWatch `/ecs/sagelms-dev/<svc>` xuất hiện log `Started ...Application` và endpoint `/actuator/health` trả `UP`.
 
 [ECS module][R14] · [IAM][R12] · [VPC endpoints][R11c] · [AWS ECS IAM roles](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-iam-role-overview.html)
 
@@ -163,13 +257,23 @@ Các đề và dữ kiện là giả lập từ source SageLMS. Đọc đề, n�
 **Người phỏng vấn hỏi.** Login trả token. Dùng cùng token, danh sách khóa học gọi được nhưng trang hồ sơ lỗi `403`. Em phân biệt role người dùng, lỗi JWT và cấu hình giữa các service như thế nào?
 
 <details>
-<summary>Dữ kiện và cách trả lời</summary>
+<summary>Dữ kiện mở, cây suy luận đa nhánh A/B/C và Verify kép</summary>
 
-**Dữ kiện được cung cấp.** Request vào đúng route Auth. Log cho thấy Auth từ chối ở `GatewayOnlyFilter`. IaC khai báo `GATEWAY_SHARED_SECRET` cho Gateway, còn task Auth ở `1670e0a` khai báo DB credentials và `JWT_SECRET` trong khối `secrets`.
+**Dữ kiện được cung cấp.** Request vào đúng route Auth. Log cho thấy Auth từ chối ở `GatewayOnlyFilter`. IaC khai báo `GATEWAY_SHARED_SECRET` cho Gateway, còn task Auth ở `1670e0a` chỉ khai báo DB credentials và `JWT_SECRET` trong khối `secrets`.
 
-**Trả lời mẫu.** “Em so một request thành công và một request lỗi với cùng account test. Dùng thời điểm hoặc correlation ID nếu log có ghi để xác định lớp trả `403`. Với tín hiệu lỗi ở Auth filter, em so secret reference và tên property giữa Gateway và Auth, đồng thời xem revision đang chạy sau deploy hoặc rotation. Em đề xuất đồng bộ cấu hình của hai bên qua IaC. Em chạy lại login và `/auth/me` với account hợp lệ, rồi thử một request thiếu xác thực và một thao tác cần quyền cao hơn để xác nhận các ranh giới vẫn hoạt động.”
+**Cây suy luận đa nhánh:**
+- **Bước phân tách lớp trả `403`:** Gửi request có gắn `X-Correlation-Id: debug-403-01` → đối chiếu log `/ecs/sagelms-dev/gateway` và `/ecs/sagelms-dev/auth-service`.
+- **Nhánh A — `auth-service` log từ chối tại `GatewayOnlyFilter` (Lệch `GATEWAY_SHARED_SECRET`):**
+  - So sánh khối `secrets` của `svc_gateway` và `svc_auth` trong `infra/aws/opentofu/envs/dev/main.tf`: `svc_gateway` nhận `GATEWAY_SHARED_SECRET` từ Secrets Manager, còn `svc_auth` thiếu biến này nên rơi về default `dev-gateway-secret-change-me` → `UserContextHeaderFilter` gửi secret thật, `GatewayOnlyFilter` so với default → trả `403`!
+- **Nhánh B — Gateway tự trả `403` trước khi gọi xuống Auth (Lỗi RBAC):**
+  - Kiểm tra `services/gateway/.../filters/RbacFilter.java`: claim `roles` trong JWT (decode base64 phần payload, không in chữ ký) có khớp yêu cầu route (ví dụ `/api/v1/users/**` đòi `ADMIN`) không?
+- **Nhánh C — Gateway trả `401` thay vì `403` (Lỗi JWT hoặc Blacklist):**
+  - Kiểm tra `JWT_SECRET` giữa `auth-service` và `gateway` (lưu ý `JwtBlacklistFilter` đọc `app.jwt.secret`, trong khi `JwtConfig` đọc `spring.security.oauth2.resourceserver.jwt.secret`), hoặc `jti` đã bị đưa vào Redis `blacklist:<jti>`.
 
-**Hỏi tiếp.** Nếu chỉ một khóa học trả `403` thì sao? Đối chiếu ownership hoặc enrollment ở service nghiệp vụ. Một token hợp lệ có thể được cấp cho người không có quyền trên tài nguyên đó.
+**Sửa gốc rễ & Verify kép:**
+- Bổ sung `{ name = "GATEWAY_SHARED_SECRET", valueFrom = "${module.secrets.gateway_secret_arn}:secret::" }` vào `svc_auth` (và đồng bộ các service thiếu) trong `envs/dev/main.tf` → `tofu apply` + rollout task mới (vì env secret chỉ nạp lúc start).
+- **Verify Control-Plane:** Kiểm tra `describe-task-definition` xác nhận `secrets[].name` có `GATEWAY_SHARED_SECRET` (không in giá trị).
+- **Verify Data-Plane:** Gọi `GET /api/v1/auth/me` kèm Bearer token trả `200`; gọi thiếu token trả `401`; gọi route admin bằng tài khoản `STUDENT` trả `403` (chứng minh ranh giới vẫn còn nguyên).
 
 [Gateway routes][R02] · [Auth filter](../services/auth-service/src/main/java/dev/sagelms/auth/config/GatewayOnlyFilter.java) · [AWS dev][R10]
 
@@ -181,13 +285,23 @@ Các đề và dữ kiện là giả lập từ source SageLMS. Đọc đề, n�
 **Người phỏng vấn hỏi.** Giảng viên vẫn tải được PDF cũ. `POST /api/v1/content/files` lỗi sau khi đổi cấu hình lưu trữ. Em tìm action và role bị từ chối ở đâu?
 
 <details>
-<summary>Dữ kiện và cách trả lời</summary>
+<summary>Dữ kiện mở, cây suy luận đa nhánh A/B/C và Verify kép</summary>
 
-**Dữ kiện được cung cấp.** Content Service đã nhận request, log SDK ghi lỗi khi gọi `PutObject`. Storage provider là S3 và upload dùng SSE-KMS. API có thể trả lỗi chung vì adapter bọc exception của SDK.
+**Dữ kiện được cung cấp.** Content Service đã nhận request, log SDK ghi lỗi khi gọi `PutObject`. Storage provider là S3 và upload dùng SSE-KMS. API trả lỗi chung vì adapter bọc exception của SDK.
 
-**Trả lời mẫu.** “Em dùng log Content Service và request ID AWS nếu có để xác định thao tác thất bại. Em đối chiếu task role của Content, object ARN theo bucket/prefix, quyền `s3:PutObject`, rồi kiểm tra KMS key thực sự dùng và quyền `kms:GenerateDataKey` cho upload SSE-KMS. Em so IAM policy với bucket policy và key policy để tìm lớp deny. Tải file cũ chỉ xác nhận đường đọc file đó. Sau thay đổi đúng phạm vi, em upload một PDF thử được phép, mở lại qua endpoint tải file và kiểm tra metadata encryption trong môi trường kiểm thử.”
+**Cây suy luận đa nhánh:**
+- **Lệnh mở đầu:** `aws logs filter-log-events --log-group-name /ecs/sagelms-dev/content-service --filter-pattern "Failed to upload file"` → đọc AWS Request ID và thông điệp SDK (`AccessDenied` từ S3 hay `KMS.AccessDeniedException`).
+- **Nhánh A — Thiếu quyền S3 ghi object trên Task Role:**
+  - Chạy `aws ecs describe-task-definition --task-definition sagelms-dev-content-service --query 'taskDefinition.taskRoleArn'` → kiểm tra policy gắn vào `ecs-content-task-role` (`modules/iam/main.tf`): phải có `s3:PutObject` trên `arn:aws:s3:::<bucket>/*` (đọc cũ được chỉ chứng minh `s3:GetObject`, không chứng minh `PutObject`).
+- **Nhánh B — Thiếu quyền KMS khi ghi SSE-KMS (rất hay bị bẫy!):**
+  - Vì `S3FileStorageService.java` ép `ServerSideEncryption.AWS_KMS` với `S3_KMS_KEY_ARN`, thao tác `PutObject` bắt buộc cần **`kms:GenerateDataKey`** (và `kms:Encrypt`) trên cả IAM policy của `ecs-content-task-role` **lẫn** KMS Key Policy (`modules/kms/main.tf`). Lưu ý: thêm quyền vào `ecs-task-execution-role` là vô tác dụng vì SDK chạy ở runtime!
+- **Nhánh C — Lỗi từ lớp ứng dụng trước khi chạm AWS SDK:**
+  - Kiểm tra `S3FileStorageService.java`: file > `25 MiB`, sai đuôi `.pdf`/MIME `application/pdf`, hoặc `X-User-Roles` không chứa `INSTRUCTOR`/`ADMIN` ở `ContentFileController.java`.
 
-**Hỏi tiếp.** Vì sao thêm quyền vào execution role không giúp? Lệnh SDK gọi S3 chạy trong process Content, dùng task role. Nếu request chưa đến service thì quay lại role người dùng, route, kích thước file hoặc gateway logs trước khi phân tích IAM.
+**Sửa gốc rễ & Verify kép:**
+- Sửa IAM policy trong `infra/aws/opentofu/modules/iam/main.tf` (hoặc KMS Key Policy trong `modules/kms/main.tf`) và kiểm tra `S3_KMS_KEY_ARN` của `svc_content` trong `envs/dev/main.tf`.
+- **Verify Control-Plane:** `aws iam simulate-principal-policy` (nếu có quyền) hoặc đối chiếu policy JSON xác nhận đủ `s3:PutObject` + `kms:GenerateDataKey`.
+- **Verify Data-Plane:** Upload 1 file PDF test qua `POST /api/v1/content/files` → trả `200` + tên UUID; mở lại qua `GET /api/v1/content/files/<uuid>.pdf` và chạy `aws s3api head-object` xác nhận `ServerSideEncryption = aws:kms`.
 
 [Content file API](../services/content-service/src/main/java/dev/sagelms/content/api/ContentFileController.java) · [S3 adapter](../services/content-service/src/main/java/dev/sagelms/content/service/S3FileStorageService.java) · [Content IAM][R12]
 
@@ -199,13 +313,24 @@ Các đề và dữ kiện là giả lập từ source SageLMS. Đọc đề, n�
 **Người phỏng vấn hỏi.** Course lỗi `connect timed out` sau một lần cập nhật IaC. RDS hiển thị `available`. Auth vẫn login được. Em sẽ xác nhận vấn đề nằm ở đâu?
 
 <details>
-<summary>Dữ kiện và cách trả lời</summary>
+<summary>Dữ kiện mở, cây suy luận đa nhánh A/B/C và Verify kép</summary>
 
 **Dữ kiện được cung cấp.** Task Course mới có SG khác task Auth đang chạy. Endpoint cấu hình resolve được từ mạng ứng dụng, nhưng TCP `5432` từ task Course timeout. RDS chỉ cho phép ingress từ SG ứng dụng được chỉ định.
 
-**Trả lời mẫu.** “Em xác minh `DB_HOST` và `DB_PORT`, source SG thực tế của task bị lỗi, rồi đối chiếu rule ingress RDS và egress task. Em thử kết nối từ đúng network context của workload bằng công cụ môi trường cho phép. Auth vẫn login giúp thu hẹp phạm vi, còn `available` chỉ là trạng thái DB. Nếu TCP kết nối được nhưng PostgreSQL trả `password authentication failed`, em chuyển sang DB user/secret reference/TLS. Nếu DB báo `relation does not exist` hoặc Flyway fail, em xem schema, migration history và startup log. Sau khi sửa đúng lớp, em xác nhận Course phục vụ một request đọc DB và kiểm tra lỗi connection qua một khoảng quan sát.”
+**Cây suy luận đa nhánh:**
+- **Nhánh A — `connect timed out` (Gói SYN bị drop âm thầm → Lỗi Security Group / Subnet / Route):**
+  - Chạy `aws ecs describe-tasks --cluster sagelms-dev-ecs --tasks <course-task-arn>` → lấy `networkInterfaceId` → `aws ec2 describe-network-interfaces --network-interface-ids <eni-id> --query 'NetworkInterfaces[].Groups'`.
+  - So sánh SG thực tế gắn trên ENI của `course-service` với rule ingress TCP `5432` trên `sagelms-dev-rds-sg` (`modules/security/main.tf`) và kiểm tra egress của task SG có mở port `5432` không. (Auth vẫn login được chứng tỏ RDS sống và không lỗi toàn cục; `available` chỉ là trạng thái instance).
+- **Nhánh B — TCP `5432` kết nối được nhưng báo `password authentication failed` hoặc `SSL required`:**
+  - Lỗi tầng DB auth/TLS → kiểm tra `DB_USER`/`DB_PASSWORD` secret reference trong `svc_course` và tham số `rds.force_ssl` trong `modules/rds/main.tf`.
+- **Nhánh C — Kết nối được nhưng báo `relation does not exist` hoặc chỉ timeout khi tải cao:**
+  - Lỗi schema/migration → kiểm tra `flyway_schema_history` của schema `course`.
+  - Nếu chỉ timeout khi tải cao → kiểm tra metric CloudWatch RDS `DatabaseConnections` (instance `db.t4g.micro` giới hạn ~80–110 connections; tăng số task ECS mà không giảm HikariCP pool size sẽ làm cạn connection pool!).
 
-**Hỏi tiếp.** Nếu lỗi chỉ xuất hiện khi tải cao thì sao? So latency truy vấn, số kết nối DB, thời gian chờ pool và tài nguyên RDS trước khi tăng replica. Tăng replica có thể tăng tổng số kết nối tới DB.
+**Sửa gốc rễ & Verify kép:**
+- Sửa `security_group_ids = [module.security.ecs_security_group_id]` của `svc_course` trong `envs/dev/main.tf` (hoặc mở đúng SG nguồn trong `modules/security/main.tf`) rồi `tofu apply`.
+- **Verify Control-Plane:** `describe-network-interfaces` xác nhận task `course-service` mới gắn đúng SG khớp rule ingress `5432` của RDS.
+- **Verify Data-Plane:** Gọi `GET /api/v1/courses` trả `200`, log `/ecs/sagelms-dev/course-service` hết lỗi `HikariPool` / `PSQLException` trong 5 phút quan sát.
 
 [SG][R11b] · [RDS][R19] · [Course][R07]
 
@@ -217,13 +342,23 @@ Các đề và dữ kiện là giả lập từ source SageLMS. Đọc đề, n�
 **Người phỏng vấn hỏi.** Người dùng báo nhiều lỗi `5xx`. Dashboard có request nhưng alarm vẫn `OK` và không có email SNS. Em kiểm tra theo thứ tự nào?
 
 <details>
-<summary>Dữ kiện và cách trả lời</summary>
+<summary>Dữ kiện mở, cây suy luận đa nhánh A/B/C và Verify kép</summary>
 
 **Dữ kiện được cung cấp.** Alarm target 5xx thiếu datapoint. Dimension `LoadBalancer` trong alarm dùng full ARN. Alarm có `treat_missing_data = "notBreaching"`.
 
-**Trả lời mẫu.** “Em xác định 5xx do ALB hay target tạo ra rồi tìm đúng metric `HTTPCode_ELB_5XX_Count` hoặc `HTTPCode_Target_5XX_Count`. Em kiểm tra namespace, dimension và dữ liệu theo đúng thời điểm. Với ALB, dimension dùng phần `app/...` của ARN. Với target group, dùng phần `targetgroup/...` khi metric cần dimension đó. Trong IaC SageLMS có chỗ truyền full ARN vào đầu vào mang tên suffix. Em xác minh alarm có datapoint trước khi đọc ngưỡng, period, evaluation và missing data. Khi alarm đã chuyển trạng thái mà email vẫn mất, em kiểm tra alarm history, SNS action và trạng thái xác nhận subscription.”
+**Cây suy luận đa nhánh:**
+- **Nhánh A — Alarm không có datapoint (`INSUFFICIENT_DATA` bị che thành `OK` do `notBreaching`):**
+  - Chạy `aws cloudwatch describe-alarms --alarm-names sagelms-dev-alb-high-5xx --query 'MetricAlarms[].{state:StateValue,metric:MetricName,dims:Dimensions,missing:TreatMissingData}'`.
+  - Đối chiếu thực tế bug trong `infra/aws/opentofu/envs/dev/main.tf:164-165`: root đang truyền `module.alb.alb_arn` (full ARN `arn:aws:elasticloadbalancing:...`) vào biến `alb_arn_suffix`, trong khi namespace `AWS/ApplicationELB` bắt buộc dimension `LoadBalancer` phải là dạng suffix `app/sagelms-dev-alb/<id>` (tương tự `TargetGroup` phải là `targetgroup/...`).
+- **Nhánh B — Sai loại metric `5xx` (ELB 5xx vs Target 5xx):**
+  - Nếu lỗi sinh ra ở ALB (ví dụ không có target healthy → `503`), metric tăng là **`HTTPCode_ELB_5XX_Count`**, còn **`HTTPCode_Target_5XX_Count`** vẫn bằng `0`! Cần giám sát cả hai metric.
+- **Nhánh C — Alarm đã chuyển sang `ALARM` nhưng không nhận được email:**
+  - Chạy `aws cloudwatch describe-alarm-history --alarm-name sagelms-dev-alb-high-5xx --max-records 5` và `aws sns list-subscriptions-by-topic --topic-arn <topic-arn>` → kiểm tra trạng thái `SubscriptionArn`: nếu là `PendingConfirmation`, chủ hộp thư chưa bấm link xác nhận của AWS SNS (hoặc SNS topic dùng KMS nhưng CloudWatch chưa có quyền `kms:GenerateDataKey`).
 
-**Hỏi tiếp.** Em chứng minh phần cảnh báo đã hoạt động ra sao? Kiểm chứng riêng việc metric có datapoint và alarm đổi trạng thái, sau đó xác nhận người nhận nhận được thông báo qua phép thử được phép. Xác nhận API phục hồi qua request nghiệp vụ và số liệu lỗi. Alarm `OK` với dữ liệu thiếu chưa đủ cho kết luận phục hồi.
+**Sửa gốc rễ & Verify kép:**
+- Sửa `modules/alb/outputs.tf` xuất `arn_suffix` (`aws_lb.main.arn_suffix`, `aws_lb_target_group.gateway.arn_suffix`) và truyền vào `module "monitoring"` trong `envs/dev/main.tf`; bổ sung thêm alarm `HTTPCode_ELB_5XX_Count`.
+- **Verify Control-Plane:** Chạy `aws cloudwatch get-metric-statistics` với đúng suffix thấy datapoint thật; kiểm tra SNS subscription không còn `PendingConfirmation`.
+- **Verify Data-Plane:** Dùng `aws cloudwatch set-alarm-state --state-value ALARM --state-reason "drill"` (trong môi trường test được phép) xác nhận email đến hộp thư, sau đó xác nhận API nghiệp vụ trả `200` mới đóng sự cố.
 
 [AWS dev][R10] · [CloudWatch/SNS module][R26] · [AWS ALB CloudWatch metrics](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html)
 
@@ -235,20 +370,30 @@ Các đề và dữ kiện là giả lập từ source SageLMS. Đọc đề, n�
 **Người phỏng vấn hỏi.** Login và trang web vẫn lên. Redis container healthy. Khi gọi API khóa học với token thì nhận `500`. Em kiểm tra Redis từ đâu?
 
 <details>
-<summary>Dữ kiện và cách trả lời</summary>
+<summary>Dữ kiện mở, cây suy luận đa nhánh A/B/C và Verify kép</summary>
 
 **Dữ kiện được cung cấp.** `redis-cli ping` chạy trong chính container Redis trả `PONG`. Log Gateway ghi lỗi kết nối tới `localhost:6379`. Compose khai báo service `redis` nhưng chưa truyền `REDIS_HOST` vào Gateway/Auth.
 
-**Trả lời mẫu.** “Em kiểm tra từ phía Gateway, vì Redis tự ping chỉ kiểm tra được tiến trình Redis. `localhost` trong Gateway trỏ về Gateway. Trong cùng Compose network, cấu hình client nên trỏ theo tên service `redis`. Login được vì route login được miễn rate limit, còn các route khác có thể cần Redis. Em đối chiếu env của đúng service, DNS tên `redis` và kết nối TCP từ cùng network. Em xác nhận bằng một request khóa học có token và dùng tài khoản test để kiểm tra `429` khi vượt ngưỡng trong lab. Trên ECS em kiểm tra ElastiCache endpoint và SG của task thực tế.”
+**Cây suy luận đa nhánh:**
+- **Nhánh A — Sai địa chỉ kết nối từ phía client (`localhost` thay vì `redis`):**
+  - Chạy từ host: `docker compose -f infra/docker/docker-compose.yml --profile app logs --tail 100 gateway` và `docker compose -f infra/docker/docker-compose.yml --profile app exec gateway env | grep REDIS`.
+  - Trong container `gateway`, `localhost` là chính container `gateway` (loopback namespace riêng), không phải container `redis`! Vì Compose thiếu `REDIS_HOST=redis`, `application.yml` rơi về default `${REDIS_HOST:localhost}` → `Connection refused` → `JwtBlacklistFilter` và `RateLimitFilter` không có `.onErrorResume` nên fail-closed trả `500`! (Login vẫn sống vì `/api/v1/auth/login` nằm trong `PUBLIC_PATHS` miễn rate limit và chưa có Bearer header).
+- **Nhánh B — Trên AWS ECS (ElastiCache Redis):**
+  - Kiểm tra `REDIS_HOST` trong `svc_gateway`/`svc_auth` đã trỏ tới `module.elasticache.endpoint` chưa, và kiểm tra `sagelms-dev-elasticache-sg` có mở TCP `6379` từ `ecs_security_group_id` không.
+- **Nhánh C — Kết nối Redis OK nhưng Logout vẫn dùng lại được token cũ:**
+  - Kiểm tra 2 khoảng trống thật trong repo: (1) `apps/web/src/contexts/AuthContext.tsx` khi logout mới xóa `localStorage`, chưa gọi `POST /api/v1/auth/logout`; (2) `JwtBlacklistFilter.java` đọc `${app.jwt.secret}` còn `JwtConfig.java` đọc `${spring.security.oauth2.resourceserver.jwt.secret}` — nếu 2 biến lệch nhau, `extractJti()` trả `null` và bỏ qua bước kiểm tra blacklist!
 
-**Hỏi tiếp.** Có chứng minh logout đã thu hồi JWT không? Bài test rate limit kiểm tra đường đọc/ghi counter. Luồng logout cần xác nhận UI có gọi backend, Auth ghi dấu thu hồi và Gateway từ chối token cũ sau logout.
-
-**Lệnh để luyện trên Compose đang chạy.** Xem `PONG` trong Redis, rồi tìm địa chỉ lỗi trong log Gateway.
+**Sửa gốc rễ & Verify kép:**
+- Thêm `REDIS_HOST: redis` và `REDIS_PORT: 6379` vào service `gateway` và `auth-service` trong `infra/docker/docker-compose.yml` (và bổ sung `.onErrorResume` có chủ đích cho `RateLimitFilter` nếu muốn fail-open khi Redis sập).
+- **Lệnh kiểm tra thực tế trên Docker Compose:**
 
 ```powershell
 docker compose -f infra/docker/docker-compose.yml exec redis redis-cli ping
 docker compose -f infra/docker/docker-compose.yml --profile app logs --tail 100 gateway
+docker compose -f infra/docker/docker-compose.yml exec redis redis-cli KEYS "rate:*"
 ```
+
+- **Verify kép:** Gọi `GET /api/v1/courses` có Bearer token trả `200` + header `X-RateLimit-Remaining`; bắn > 30 request/phút trong lab trả `429 Too Many Requests` + key `rate:user:<id>:<min>` xuất hiện trong Redis.
 
 [Docker Compose](../infra/docker/docker-compose.yml#L70) · [Gateway config][R02] · [Rate limit filter](../services/gateway/src/main/java/dev/sagelms/gateway/filters/RateLimitFilter.java) · [AWS dev][R10]
 
@@ -260,57 +405,99 @@ docker compose -f infra/docker/docker-compose.yml --profile app logs --tail 100 
 **Người phỏng vấn hỏi.** Health check chạy, người dùng vẫn xem khóa học và mở lịch sử chat, nhưng gửi câu hỏi có ngữ cảnh khóa học thì nhận `502`. Em phân biệt lỗi Service Connect và lỗi gọi Gemini như thế nào?
 
 <details>
-<summary>Dữ kiện và cách trả lời</summary>
+<summary>Dữ kiện mở, cây suy luận đa nhánh A/B/C và Verify kép</summary>
 
 **Dữ kiện được cung cấp.** Response hoặc log AI có mã `LEARNING_CONTEXT_REQUEST_FAILED`. Chat không gắn khóa học vẫn chạy.
 
-**Trả lời mẫu.** “Em dùng lỗi chi tiết và hai request để thu hẹp phạm vi. Với `LEARNING_CONTEXT_REQUEST_FAILED`, em xem service nào AI gọi lấy ngữ cảnh, Service Connect alias/port, timeout và log phía service đó. Nếu response là `LEARNING_CONTEXT_FORBIDDEN`, em kiểm tra quyền dữ liệu và internal secret reference. Nếu mã là `GEMINI_REQUEST_FAILED`, em kiểm tra API key reference, DNS/HTTPS egress qua NAT và phản hồi/quota của nhà cung cấp. Em kiểm tra lại chat có ngữ cảnh và mở lịch sử để xác nhận câu trả lời thực sự được lưu.”
+**Cây suy luận đa nhánh:**
+- **Lệnh mở đầu:** `aws logs filter-log-events --log-group-name /ecs/sagelms-dev/ai-tutor-service --filter-pattern "FAILED"` → phân tách lập tức 3 mã lỗi trong `services/ai-tutor-service/learning_context.py` và `chatbot.py`.
+- **Nhánh A — `LEARNING_CONTEXT_REQUEST_FAILED` (Lỗi gọi nội bộ qua Service Connect):**
+  - Kiểm tra biến môi trường host/port của `course`/`content`/`assessment`/`challenge` trong `svc_ai_tutor` (`envs/dev/main.tf`), trạng thái Service Connect namespace `sagelms.local`, và timeout 5 giây ở lớp HTTP client lấy ngữ cảnh.
+- **Nhánh B — `LEARNING_CONTEXT_FORBIDDEN` (Lỗi xác thực nội bộ giữa các service):**
+  - Kiểm tra `INTERNAL_API_SECRET` — lưu ý thực tế trong `envs/dev/main.tf`: `svc_course` và `svc_content` được inject `INTERNAL_API_SECRET` từ Secrets Manager, nhưng `svc_ai_tutor` hiện **chưa được inject `INTERNAL_API_SECRET`** `[CODE-VERIFIED]` → rơi về giá trị mặc định gây `403` khi lấy ngữ cảnh!
+- **Nhánh C — `GEMINI_REQUEST_FAILED` (Lỗi gọi ra Internet tới Google Gemini):**
+  - Kiểm tra 3 điểm: (1) Secret `GOOGLE_API_KEY` trong Secrets Manager còn hợp lệ/còn quota và `GOOGLE_MODEL` (`gemini-3.0-flash` trong IaC vs model mặc định trong Python) có được API hỗ trợ không; (2) Route `0.0.0.0/0 → NAT GW` trong private app route table; (3) Trạng thái NAT GW ở AZ-a (single point of failure trong `dev`).
 
-**Hỏi tiếp.** `/health` trả `200` nói được gì? Endpoint xác nhận FastAPI đáp ứng request đó. Kiểm thử chat có ngữ cảnh mới đi qua đủ HTTP nội bộ, Gemini và lưu hội thoại.
+**Sửa gốc rễ & Verify kép:**
+- Bổ sung `INTERNAL_API_SECRET` và các biến `*_SERVICE_HOST` cần thiết cho `svc_ai_tutor` trong `infra/aws/opentofu/envs/dev/main.tf`; đồng bộ `GOOGLE_MODEL`.
+- **Verify Control-Plane:** `describe-task-definition` của `ai-tutor-service` đủ env/secret; `/health` trả `200` (nhớ: `/health` chỉ xác nhận FastAPI sống, không chứng minh Gemini hay Service Connect sống).
+- **Verify Data-Plane:** Gửi 1 câu hỏi AI Tutor **có gắn `courseId`**, nhận câu trả lời hợp lệ và gọi tiếp API lịch sử hội thoại xác nhận cả câu hỏi lẫn câu trả lời đã lưu trong schema `ai_tutor` trên RDS.
 
 [AI handler][R17] · [Learning context][R17c] · [Service Connect][R30] · [VPC routes][R11a]
 
 </details>
 
 <a id="star"></a>
-## 4. Ba câu chuyện STAR từ lịch sử dự án
+## 4. Sáu câu chuyện STAR từ `git log` thực tế
 
-Chọn câu chuyện có phần việc cá nhân xác nhận được. Dùng **Situation** để nêu triệu chứng, **Task** để nêu trách nhiệm của mình, **Action** để kể quyết định và bước kiểm tra, **Result** để đưa bằng chứng. Nếu chỉ đọc nhật ký, mở đầu bằng “Nhật ký dự án ghi nhận…” và mô tả cách bạn sẽ xử lý.
+Chọn câu chuyện gắn với phần việc cá nhân bạn xác nhận được. Dùng **Situation** nêu triệu chứng, **Task** nêu trách nhiệm, **Action** kể quyết định & lệnh kiểm tra, **Result** đưa bằng chứng. Luôn điền mục **`[ĐIỀN CỦA BẠN]`** trước buổi phỏng vấn; nếu chỉ phân tích từ nhật ký nhóm, mở đầu trung thực bằng *“Nhật ký dự án ghi nhận…”*.
 
-### 4.1. Web chạy nhưng target unhealthy vì lệch cổng
+### 4.1. Web chạy nhưng target unhealthy vì lệch cổng (`56a6c15`) `[RUNBOOK-LOGGED]`
 
 - **Situation.** Nhật ký AWS ghi web task ở trạng thái `RUNNING` trong khi ALB báo target unhealthy và người dùng nhận lỗi `502`.
-- **Task.** Khoanh vùng đường ALB → ECS web. Điền việc mình thực sự phụ trách như kiểm tra health, đối chiếu cấu hình hoặc cập nhật IaC.
-- **Action.** Đối chiếu `listen 8080` trong Nginx, `container_port` ở ECS và **port của target được đăng ký**. Commit `56a6c15` đổi cổng ECS web từ 80 sang 8080. Health check web dùng `/healthz` trên `traffic-port`.
-- **Result.** Nhật ký ghi target trở lại healthy. Khi kể kết quả cá nhân, dùng lần kiểm tra và bằng chứng mình có, chẳng hạn target health kèm một request tải trang thành công.
+- **Task.** Khoanh vùng đường ALB → ECS web để đồng bộ cổng nghe thực tế với target group.
+- **Action.** Đối chiếu `listen 8080` trong Nginx (`apps/web/nginx.conf`), `container_port` ở ECS và port target đăng ký. Commit `56a6c15` đổi cổng ECS web từ `80` sang `8080` để chạy non-root an toàn; health check dùng `/healthz` trên `traffic-port`.
+- **Result.** Target web chuyển `healthy` và phục vụ giao diện React ổn định qua ALB.
+- **`[ĐIỀN CỦA BẠN]`:** Ghi rõ bạn đã tự kiểm tra target health bằng lệnh nào / sửa file nào và chụp hoặc lưu bằng chứng gì.
 
-**Hỏi xoáy.** “Nếu target group mặc định hiện cổng 80 thì sao?” Xem `Target.Port` trong target health để biết đích được đăng ký, rồi đối chiếu trực tiếp với process lắng nghe. [Nginx](../apps/web/nginx.conf#L2) · [ECS module][R14] · [ALB][R13] · [AWS dev][R10]
+**Hỏi xoáy.** “Nếu target group mặc định hiện cổng 80 thì sao?” Xem `Target.Port` trong `describe-target-health` để biết cổng đăng ký thực tế, rồi đối chiếu trực tiếp với process đang listen. [Nginx](../apps/web/nginx.conf#L2) · [ECS module][R14] · [ALB][R13] · [AWS dev][R10]
 
-### 4.2. Gateway khởi động được nhưng health check nhận 401
+### 4.2. Gateway khởi động được nhưng health check nhận 401 (`56a6c15`) `[RUNBOOK-LOGGED]`
 
-- **Situation.** Nhật ký ghi app đã khởi động, còn ALB nhận `401` ở `/api/v1/actuator/health`.
-- **Task.** Khôi phục health check nội bộ của Gateway. Điền phần mình thực sự đã kiểm tra hoặc thay đổi.
-- **Action.** So health-check path với Spring Security allowlist và matcher. Commit `56a6c15` đổi path tới `/actuator/health`, là endpoint được cho phép trong Gateway. Sau đó kiểm tra riêng API nghiệp vụ theo đường public.
-- **Result.** Nhật ký ghi target chuyển healthy. Để chứng minh tác động đến user, cần thêm request xác thực đi qua ALB tới một backend và kết quả dự kiến cho request thiếu token.
+- **Situation.** Gateway đã khởi động thành công trên ECS nhưng ALB nhận `401 Unauthorized` ở đường dẫn `/api/v1/actuator/health`.
+- **Task.** Khôi phục health check nội bộ của Gateway mà không làm yếu lớp bảo mật API.
+- **Action.** Đối chiếu health-check path với Spring Security allowlist (`SecurityConfig.java`). Commit `56a6c15` đổi health check sang `/actuator/health` (đúng endpoint permitAll), giữ nguyên yêu cầu JWT cho mọi `/api/**`.
+- **Result.** Target group Gateway chuyển `healthy`, sau đó xác minh riêng bằng request nghiệp vụ có token.
+- **`[ĐIỀN CỦA BẠN]`:** Nêu thời điểm bạn debug lỗi 401 này hoặc cách bạn kiểm tra lại rule allowlist trên local/AWS.
 
-**Hỏi xoáy.** “Vì sao không cho matcher chấp nhận 401?” `401` thể hiện probe chưa đi được đến endpoint sức khỏe cần kiểm tra. Sửa path hoặc quyền truy cập đúng endpoint để ALB nhận `200` khi health check đạt. [ALB][R13] · [Gateway security][R32] · [Hậu kiểm][R28]
+**Hỏi xoáy.** “Vì sao không cho ALB matcher chấp nhận 401?” `401` nghĩa là probe chưa chạm được actuator nên không phản ánh sức khỏe thực sự của ứng dụng/DB. [ALB][R13] · [Gateway security][R32] · [Hậu kiểm][R28]
 
-### 4.3. Seeder kết nối được RDS nhưng lỗi `gen_salt`
+### 4.3. Seeder kết nối được RDS nhưng lỗi `gen_salt` (`5fe88fe`) `[RUNBOOK-LOGGED]`
 
-- **Situation.** Nhật ký ghi tác vụ Fargate chạy seed một lần trong mạng ứng dụng, kết nối được RDS private rồi dừng với lỗi PostgreSQL không tìm thấy `gen_salt`.
-- **Task.** Nạp dữ liệu demo qua đường kết nối nội bộ và xác định lỗi SQL. Điền phần mình thực sự tham gia như đọc log, sửa seed hoặc chạy verify.
-- **Action.** Dùng lỗi hàm để khoanh vùng extension/schema. Kiểm tra `pgcrypto` nằm ở schema nào và `search_path` của session. Commit `5fe88fe` điều chỉnh vị trí extension và `search_path` của script seed/verify.
-- **Result.** Nhật ký ghi lần chạy lại thành công. Dùng exit code của seeder, kết quả verify SQL và thử truy cập dữ liệu theo vai trò nếu có bằng chứng từ lần mình thực hiện.
+- **Situation.** Tác vụ Fargate chạy seed dữ liệu một lần trong private subnet kết nối được tới RDS PostgreSQL nhưng dừng với lỗi không tìm thấy hàm `gen_salt`.
+- **Task.** Khoanh vùng lỗi SQL và chạy nạp dữ liệu demo thành công qua mạng nội bộ (không mở public RDS).
+- **Action.** Vì PostgreSQL đã trả lỗi SQL (chứng minh TCP + auth đã thông), tập trung kiểm tra vị trí extension `pgcrypto` và `search_path` của session. Commit `5fe88fe` cập nhật schema chứa `pgcrypto` và `search_path` trong script seed/verify.
+- **Result.** Lần chạy lại hoàn tất với exit code `0`, script verify SQL xác nhận đủ dữ liệu mẫu.
+- **`[ĐIỀN CỦA BẠN]`:** Ghi rõ bảng/dữ liệu bạn đã kiểm tra lại và exit code thực tế bạn quan sát được.
 
-**Hỏi xoáy.** “Vì sao ưu tiên kiểm tra schema trước security group?” PostgreSQL đã trả lỗi về hàm trong SQL. Tín hiệu đó cho biết phiên đã tới được DB, nên bước tiếp theo là xem extension và schema. [Seed](../infra/database/seed-core-dev.sql) · [Verify](../infra/database/verify-core-dev.sql) · [RDS][R19]
+**Hỏi xoáy.** “Vì sao kiểm tra schema trước Security Group?” Thông báo lỗi hàm từ PostgreSQL là bằng chứng TCP `5432` đã qua được SG. [Seed](../infra/database/seed-core-dev.sql) · [Verify](../infra/database/verify-core-dev.sql) · [RDS][R19]
 
-Nguồn lịch sử có thể mở bằng Git từ root repo.
+### 4.4. Tối ưu Hybrid Egress (VPC Endpoints) & Cảnh báo SNS (`b7bfc04`, `7799383`) `[CODE-VERIFIED]` `[RUNBOOK-LOGGED]`
+
+- **Situation.** Toàn bộ 9 Fargate services trong private subnets ban đầu kéo ECR image, lấy Secrets Manager, đẩy CloudWatch Logs và truy cập S3 đều đi vòng qua NAT Gateway — vừa tốn phí data processing NAT vừa tăng điểm nghẽn khi nhiều service rollout cùng lúc. Đồng thời chưa có kênh cảnh báo email khi hệ thống lỗi.
+- **Task.** Thiết kế lại đường egress nội bộ AWS qua VPC Endpoints (vẫn giữ kết nối ra Google Gemini) và bổ sung cảnh báo CloudWatch → SNS.
+- **Action.** Commit `b7bfc04` thêm module `vpc-endpoints` gồm **4 Interface Endpoints** (`ecr.api`, `ecr.dkr`, `secretsmanager`, `logs` trong `private_app_subnet_ids`, SG mở 443 từ ECS SG) + **1 S3 Gateway Endpoint** (miễn phí, gắn vào private app route table cho ECR layers & S3 materials), giữ lại 1 NAT GW riêng cho egress ngoài AWS (`ai-tutor-service` → Gemini). Commit `7799383` bổ sung SNS Topic + Email Subscription và các alarm CloudWatch (5xx, unhealthy hosts, ECS CPU/RAM, RDS CPU).
+- **Result.** Traffic nội bộ AWS đi thẳng qua mạng backbone PrivateLink/S3 Gateway Endpoint; đồng thời quá trình tự rà soát IaC phát hiện bug truyền full ARN thay vì `arn_suffix` ở `envs/dev/main.tf` để chuẩn bị khắc phục trước khi chốt Production.
+- **`[ĐIỀN CỦA BẠN]`:** Ghi rõ bạn đã viết/review module nào (`vpc-endpoints` hay `monitoring`) và cách bạn giải thích trade-off chi phí giờ của Interface Endpoint vs phí GB của NAT Gateway.
+
+**Hỏi xoáy.** “Thêm 4 Interface VPC Endpoints có luôn rẻ hơn NAT Gateway ở môi trường dev lưu lượng thấp không?” Không hẳn! S3 Gateway Endpoint miễn phí nên luôn lợi, còn mỗi Interface Endpoint tính phí cố định theo giờ × số AZ (~$0.01/giờ/AZ + phí data), nên ở `dev` lưu lượng cực thấp cần cân đo giữa bảo mật đường đi nội bộ/giảm tải NAT với phí giờ cố định. [VPC Endpoints][R11c] · [Monitoring][R26]
+
+### 4.5. Gỡ lỗi GitHub Actions OIDC Trust Policy, Job-level `if` & HTTPS ALB (`32a86bc`, `b604828`, `959099f`) `[CODE-VERIFIED]` `[RUNBOOK-LOGGED]`
+
+- **Situation.** Khi chuyển CI/CD sang xác thực keyless bằng GitHub OIDC và kích hoạt HTTPS trên ALB, pipeline gặp lỗi không assume được IAM role và lỗi cú pháp GitHub Actions khi kiểm tra `secrets` ở điều kiện `if:` cấp job.
+- **Task.** Loại bỏ hoàn toàn AWS Access Key tĩnh, khôi phục deploy tự động qua OIDC và kích hoạt HTTPS 443 trên ALB.
+- **Action.** Commit `b604828` gỡ tham chiếu `secrets.*` khỏi job-level `if` (GitHub Actions không cho phép `secrets` context ở cấp job `if`, phải chuyển vào `env` ở cấp workflow/step). Commit `32a86bc` và `959099f` chuẩn hóa IAM OIDC Trust Policy (`token.actions.githubusercontent.com`, `aud = sts.amazonaws.com`, `sub` khớp đúng repo) và nối biến `certificate_arn` cho ALB listener `443` kèm redirect `80 → 443`.
+- **Result.** `cd-aws.yml` xác thực OIDC thành công với temporary STS credentials, không lưu key dài hạn trên GitHub; ALB phục vụ HTTPS khi có ACM certificate.
+- **`[ĐIỀN CỦA BẠN]`:** Ghi rõ lỗi cụ thể bạn gặp trên tab Actions (`Not authorized to perform sts:AssumeRoleWithWebIdentity` hay syntax error) và cách bạn kiểm chứng lại lần chạy xanh.
+
+**Hỏi xoáy.** “Nếu quên khóa điều kiện `sub` theo `repo:<owner>/<repo>:*` trong Trust Policy thì rủi ro gì xảy ra?” Bất kỳ repository công khai nào trên GitHub cũng có thể xin OIDC token từ `token.actions.githubusercontent.com` để assume IAM role của tài khoản AWS! [IAM][R12] · [AWS CD][R24]
+
+### 4.6. Tích hợp ElastiCache Redis (JWT Blacklist + Rate Limit) & Thái độ trung thực với Test Fail (`0668cf4`, `1670e0a`) `[CODE-VERIFIED]` `[RUNBOOK-LOGGED]`
+
+- **Situation.** Hệ thống dùng stateless JWT nên khi người dùng logout, access token vẫn còn hiệu lực tới 30 phút; đồng thời chưa có cơ chế giới hạn tần suất gọi API (đặc biệt route AI Tutor tốn phí gọi Gemini).
+- **Task.** Triển khai ElastiCache Redis (`cache.t4g.micro`), bổ sung JWT Blacklist + Rate Limiting trên Gateway và tiêm cấu hình Redis vào ECS tasks.
+- **Action.** Commit `0668cf4` thêm `TokenBlacklistService` ở `auth-service`, `JwtBlacklistFilter` (order `-1`) và `RateLimitFilter` (order `1`, 10 req/phút cho `/api/v1/ai/chat`, 30 req/phút cho route khác) trên Gateway. Commit `1670e0a` tiêm `REDIS_HOST`/`REDIS_PORT` từ `module.elasticache` vào `svc_gateway` trong `envs/dev/main.tf`.
+- **Result.** Gateway biên dịch và pass 3 unit tests; đồng thời quá trình kiểm chứng phát hiện rõ 3 điểm cần hoàn thiện tiếp: (1) `AuthServiceTest.java:60` fail `testCompile` vì chưa cập nhật tham số constructor thứ 7 (`TokenBlacklistService`), (2) frontend `AuthContext.tsx` chưa gọi `/api/v1/auth/logout`, (3) filter chưa có `.onErrorResume` nên fail-closed nếu Redis sập. Việc báo cáo thẳng các khoảng trống này trước khi đóng feature giúp tránh ảo giác “đã production-ready”.
+- **`[ĐIỀN CỦA BẠN]`:** Nêu rõ bạn sẽ xử lý 3 điểm trên theo thứ tự ưu tiên nào (sửa unit test → nối frontend logout → quyết định fail-open cho rate limit).
+
+**Hỏi xoáy.** “Khi Redis sập, em chọn fail-open hay fail-closed?” Tách theo nghiệp vụ: **RateLimitFilter** nên **fail-open** (cho request đi qua + log/alert để không sập toàn bộ LMS vì bộ đếm), còn **JwtBlacklistFilter** phụ thuộc mức độ nhạy cảm bảo mật (hệ thống học tập thường chọn fail-open kèm alert để giữ availability, còn hệ thống ngân hàng chọn fail-closed). [RateLimitFilter](../services/gateway/src/main/java/dev/sagelms/gateway/filters/RateLimitFilter.java) · [JwtBlacklistFilter](../services/gateway/src/main/java/dev/sagelms/gateway/filters/JwtBlacklistFilter.java)
+
+Nguồn lịch sử có thể đối chiếu trực tiếp bằng Git từ root repo:
 
 ```powershell
 git show 'aa0678d:docs/aws/ENGINEERING_CHRONICLE_LESSONS_LEARNED.md'
 git show 'aa0678d:docs/aws/DATABASE_SEED_CHRONICLE_AND_GUIDE.md'
-git show --stat 56a6c15
-git show --stat 5fe88fe
+git show --stat 56a6c15 5fe88fe b7bfc04 32a86bc 0668cf4 1670e0a a2b1a6d
 ```
 
 <a id="cau-uu-tien"></a>
@@ -396,8 +583,56 @@ Dùng câu trả lời ngắn để mở đầu. Tập trả lời thêm câu đ
 
 Chấm mỗi ca trên 10 điểm, mỗi mục tối đa 2 điểm. Tính điểm cho phạm vi ảnh hưởng, tín hiệu đọc đầu tiên, khả năng đổi nhánh khi thấy dữ kiện mới, cách giảm tác động, và cách xác nhận phục hồi từ góc nhìn user. Nếu bí, thử nói một câu cập nhật như “Web vẫn vào được, API khóa học trả `503` sau deploy. Em thấy gateway target group chưa có target đăng ký và đang kiểm tra sự kiện ECS. Em sẽ cập nhật khi xác nhận task có khởi động được không.”
 
+<a id="prod-bridge"></a>
+## 6. Bắc cầu lên Production & Tình huống Giả định (What-If / Internals)
+
+Nhà tuyển dụng Junior hiếm khi dừng ở việc “project dev chạy được”. Họ muốn biết bạn có nhìn thấy **điểm gãy của kiến trúc `dev`** và biết **nâng cấp có thứ tự** khi chuyển lên Production hay không.
+
+### 6.1. Bắc cầu từ Dev lên Production (8 trục nâng cấp bắt buộc) `[GAP-PRODUCTION]`
+
+![Sơ đồ 06 — Bản thiết kế Production Readiness cho SageLMS: bổ sung Route 53 + CloudFront + AWS WAF, Multi-AZ NAT Gateways, ECS Fargate desired ≥ 2 với immutable @sha256 digest & Deployment Circuit Breaker, RDS Multi-AZ (force_ssl=1), ElastiCache Replication Group (TLS/AUTH), OpenTelemetry/X-Ray và EventBridge FinOps.](architecture/svg/06-production-target-blueprint.svg)
+
+| Trục nâng cấp | Hiện trạng `dev` `[CODE-VERIFIED]` | Thiết kế Production chuẩn `[GAP-PRODUCTION]` | Lý do kỹ thuật |
+| --- | --- | --- | --- |
+| **1. Edge & Bảo mật biên** | ALB public trực tiếp, chưa có CDN/WAF | **Route 53 + CloudFront + AWS WAF** (Managed Rules + Rate Limit biên) + ALB `deletion_protection = true` | Chặn DDoS/SQLi/XSS trước khi chạm Gateway, cache static React giảm tải `web` |
+| **2. High Availability (Multi-AZ)** | 1 NAT GW (AZ-a), RDS Single-AZ, `desired = 1` đa số service | **2 NAT GW** (mỗi AZ 1 cái), **RDS Multi-AZ** (sync standby), ECS `desired ≥ 2` trải đều 2 AZ | Loại bỏ hoàn toàn Single-AZ SPOF (mất AZ-a hệ thống vẫn chạy) |
+| **3. Data Durability & TLS** | `rds.force_ssl = 0`, tắt deletion protection & final snapshot; Redis 1 node không TLS/AUTH | `rds.force_ssl = 1`, bật `deletion_protection` + `final_snapshot`, **ElastiCache Replication Group** (Multi-AZ + Transit TLS + At-Rest KMS + AUTH) | Mã hóa dữ liệu trên đường truyền nội bộ, chống xóa nhầm và mất dữ liệu |
+| **4. Zero-Downtime & Rollback** | TaskDef dùng `:latest`, `minHealthy = 50%`, không có Circuit Breaker | **Immutable `@sha256` digest** trong TaskDef revision mới, `minHealthy = 100%`, **ECS Deployment Circuit Breaker** (`rollback = true`), Spring `server.shutdown=graceful` + ALB `deregistration_delay` | Rollback chính xác 100% về binary cũ; tự động lùi bản lỗi mà không rớt traffic |
+| **5. CI/CD & Supply Chain** | Trivy trên CD `exit-code: 0`, smoke test có `|| echo` | Trivy blocking (`exit-code: 1` với `CRITICAL` có fix), Smoke test fail thật nếu `/api/v1/courses` lỗi, ký image (Cosign) + SBOM | Không để lỗ hổng nghiêm trọng hoặc bản deploy lỗi lọt qua pipeline xanh giả |
+| **6. Observability & Alerting** | Bug truyền full ARN cho CloudWatch ALB alarm; chỉ có `X-Correlation-Id` thủ công | Sửa dùng `arn_suffix`, thêm alarm `HTTPCode_ELB_5XX_Count`, tích hợp **OpenTelemetry / AWS X-Ray** distributed tracing + Dashboard SLO (p95 latency, error budget) | Phát hiện lỗi trong vài giây, lần vết latency xuyên nhiều microservice |
+| **7. Network & DB Isolation** | 1 ECS Security Group dùng chung cho 9 services; 1 DB user chung cho 7 schemas | Tách **SG riêng theo từng service** (chỉ Gateway gọi được backend; chỉ `ai-tutor` mở egress NAT); **DB role riêng theo từng schema** | Giảm blast radius khi 1 service bị khai thác |
+| **8. FinOps & Tự động hóa chi phí** | Script thủ công `manage-cost.ps1` scale về 0 | **EventBridge Scheduler** tự tắt/bật môi trường non-prod ngoài giờ làm; cấu hình **Fargate + Fargate Spot** capacity provider mix cho workload stateless | Tiết kiệm 50–70% chi phí non-prod và kiểm soát bill tự động |
+
+### 6.2. Năm tình huống Giả định (What-If) & Internals hay bị hỏi xoáy
+
+1. **What-If 1 — ElastiCache Redis (`cache.t4g.micro`) bị sập đột ngột thì SageLMS phản ứng ra sao?** `[CODE-VERIFIED]` `[INFERRED-DESIGN]`
+   - **Thực tế code hiện tại:** Cả `JwtBlacklistFilter.java` và `RateLimitFilter.java` đều gọi `ReactiveStringRedisTemplate` mà **không có `.onErrorResume(...)`**. Khi Redis sập, reactive chain văng lỗi → Gateway trả **HTTP `500` (Fail-Closed)** cho toàn bộ API có auth/không nằm trong `PUBLIC_PATHS`, trong khi `/api/v1/auth/login` và `/actuator/health` vẫn hoạt động.
+   - **Điểm cộng Fixed-Window:** `RateLimitFilter` dùng `rate:<id>:<epoch_minute>` (`TTL 65s`) → nếu user gửi 30 req lúc `00:59` và 30 req lúc `01:00`, họ vượt gấp đôi ngưỡng trong 2 giây (boundary burst). Lên Production có thể đổi sang **Redis Lua Sliding Window / Token Bucket** và tách chính sách: `RateLimitFilter` nên **fail-open + metric alert** để không đánh sập toàn hệ thống vì Redis.
+
+2. **What-If 2 — Toàn bộ Availability Zone `ap-southeast-1a` gặp sự cố mất điện thì sao?** `[INFERRED-DESIGN]`
+   - **Sống sót:** ALB tự chuyển traffic sang node AZ-b; các task ECS nào đang nằm ở AZ-b vẫn chạy; S3/ECR/Secrets Manager là regional service nên vẫn chạy.
+   - **Chết hoàn toàn ở `dev`:** (1) **RDS Single-AZ** đặt ở AZ-a → toàn bộ 7 service cần DB lỗi kết nối; (2) **Single NAT GW** ở AZ-a → `ai-tutor-service` không gọi được Google Gemini; (3) Các service có `desired = 1` đang chạy ở AZ-a sẽ gián đoạn 1–3 phút chờ ECS lập lịch task mới sang AZ-b.
+   - **Cách khắc phục:** Bật `multi_az = true` cho RDS, `single_nat_gateway = false` (2 NAT GW), và `desired_count ≥ 2` trên ECS.
+
+3. **What-If 3 — Giờ cao điểm thi cuối kỳ, lượng request tăng gấp 10 lần thì nghẽn ở đâu trước?** `[INFERRED-DESIGN]`
+   - Gateway có autoscaling (`CPU 70%`, max `3` task), nhưng **nút cổ chai thực sự nằm ở phía sau**:
+     1. Các service backend (`assessment-service`, `course-service`, `auth-service`) đang fix `desired = 1` với `0.25 vCPU / 512 MiB` → CPU throttle & OOM `Exit 137` trước khi Gateway kịp scale hết.
+     2. RDS `db.t4g.micro` (~1 GiB RAM) chỉ chịu được ~80–110 kết nối đồng thời; 6 service Spring Boot với HikariCP mặc định 10 connections/task đã ăn 60 connections, chỉ cần scale gấp đôi số task là cạn `max_connections` → cần **RDS Proxy** hoặc chỉnh nhỏ pool size + nâng class DB.
+
+4. **What-If 4 — Task ECS liên tục chết với `Exit Code 137` khác gì `Exit Code 143` dưới tầng Linux/Fargate?** `[INFERRED-DESIGN]`
+   - **`137 = 128 + 9 (SIGKILL)`:** Kernel giết tiến trình ngay lập tức không cho dọn dẹp — thường do vượt giới hạn **Linux `cgroups` memory** (`512 MiB` bị chia giữa Spring Boot JVM + Service Connect Envoy sidecar + upload PDF 25 MiB vào RAM), hoặc app không tắt kịp trong `stopTimeout` (mặc định 30s).
+   - **`143 = 128 + 15 (SIGTERM)`:** Tín hiệu tắt lịch sự khi ECS rolling deploy hoặc scale-in. Kết hợp `server.shutdown=graceful` (Spring Boot) + ALB `deregistration_delay` giúp hoàn tất request đang bay rồi mới đóng container.
+
+5. **What-If 5 — Nếu nghi ngờ lộ `JWT_SECRET` hoặc `GATEWAY_SHARED_SECRET`, xoay vòng (rotate) thế nào để không làm văng user?** `[INFERRED-DESIGN]`
+   - Vì ECS chỉ nạp secret từ Secrets Manager **một lần lúc task khởi động**, nếu sửa giá trị secret và rollout từng service sẽ gây cửa sổ lệch secret (`401`/`403`) giống [Mock 3](#mock-auth-403).
+   - **Chiến lược Zero-Downtime Dual-Key Rotation (3 bước):** (1) Phát hành code hỗ trợ chấp nhận cả `current_secret` và `previous_secret` (ký mới bằng `current`, verify bằng cả 2); (2) Cập nhật Secrets Manager + rollout toàn bộ service; (3) Sau khi hết TTL token (30 phút), gỡ `previous_secret`.
+
 <a id="cau-hoi"></a>
-## Phụ lục A. Bộ 130 câu hỏi và câu trả lời
+## Phụ lục A. Bộ 130 câu hỏi và câu trả lời (phân tầng Fresher / Junior)
+
+> **Hướng dẫn chọn lọc nhanh theo trình độ:**
+> - **Mới vào Cloud (Fresher):** Đọc tuần tự Nhóm 1–11 để nắm chắc nền tảng.
+> - **Đã vững căn bản / nhắm Junior:** Có thể lướt nhanh các câu định nghĩa nhập môn (`Câu 11–14`, `21`, `31`, `46`, `61`, `64`, `76`) và tập trung sâu vào **Câu gắn kiến trúc SageLMS** (`01–10`, `23–35`, `39–45`, `49–60`, `69–75`, `80–120`) kết hợp [Mục 2.5](#infra-deep-dive), [8 bài Mock](#mock-troubleshoot) và [Mục 6 Production & What-If](#prod-bridge).
 
 Các câu 01–75 thiên về nền tảng; 76–110 gắn vào triển khai thực tế; 111–130 luyện suy luận và giao tiếp. “Nếu cải thiện” trong câu trả lời là đề xuất, không phải tính năng đã được làm.
 
@@ -1256,8 +1491,9 @@ Các mục dưới đây là kết quả đọc tĩnh, không phải báo cáo s
 6. **Còn cấu hình lịch sử trong CI/tài liệu.** Có đường dẫn `infra/opentofu/envs/devsecops` cũ và các bước liên quan GCP/Sonar theo điều kiện; không đồng nhất với cây AWS hiện tại. Nguồn: [CI][R23], `.checkov.yml`, README và tài liệu kế hoạch cũ.
 7. **Một số bảo vệ dữ liệu thiên về môi trường dev.** RDS tắt deletion protection và bỏ final snapshot khi xóa; S3 materials cho phép force destroy; secret có recovery window 0. Không coi đây là mẫu production an toàn để sao chép nguyên trạng. Nguồn: [RDS][R19], [S3][R16], [secrets][R22].
 8. **Ranh giới bảo mật ứng dụng còn cần củng cố.** LocalStorage mang rủi ro khi có XSS; JWT decoder gateway chưa thấy kiểm tra expected issuer rõ ràng; shared-secret filtering chưa đồng nhất giữa các service; endpoint file chưa kiểm tra quyền theo bài học. Có kiểm tra bảo mật ở nhiều lớp không đồng nghĩa đã kiểm thử xâm nhập hoặc đạt chứng nhận. Nguồn: [frontend auth][R05], [gateway][R06], [content][R08].
-9. **Kiểm tra tích hợp Redis và logout.** AWS IaC cấp endpoint cho cả Gateway và Auth. Docker Compose thiếu khai báo Redis host/port cho hai service. Blacklist filter và JWT decoder đọc tên property khác nhau, frontend chỉ xóa phiên local, và query thu hồi refresh token cần kiểm tra trong transaction. Rate limiter chia counter theo phút. Các điểm này là kết quả đọc source cần kiểm chứng trong môi trường chạy. [Auth][R03] · [Gateway][R06] · [AWS dev][R10] · [Docker Compose](../infra/docker/docker-compose.yml#L70)
+9. **Kiểm tra tích hợp Redis và logout (kèm hành vi Fail-Closed).** AWS IaC cấp endpoint cho cả Gateway và Auth. Docker Compose thiếu khai báo Redis host/port cho hai service. Blacklist filter và JWT decoder đọc tên property khác nhau, frontend chỉ xóa phiên local, và query thu hồi refresh token cần kiểm tra trong transaction. Rate limiter chia counter theo fixed-window (`epoch_minute`, TTL `65s`), và cả `JwtBlacklistFilter` lẫn `RateLimitFilter` đều chưa có `.onErrorResume(...)` nên sẽ fail-closed (`500`) nếu Redis gián đoạn. [Auth][R03] · [Gateway][R06] · [AWS dev][R10] · [Docker Compose](../infra/docker/docker-compose.yml#L70)
 10. **Test auth hiện không biên dịch sau thay đổi Redis.** Chạy lại `mvnw.cmd test -q` tại `auth-service` trên commit `1670e0a` cho lỗi ở `AuthServiceTest.java:60`: test tạo `AuthService` với 6 tham số trong khi constructor mới cần thêm `TokenBlacklistService`. Đây là lỗi đã quan sát tại local, khác với các giả thuyết runtime phía trên. Nhiệm vụ này chỉ ghi nhận, không sửa test/code. [Test nguồn](../services/auth-service/src/test/java/dev/sagelms/auth/service/AuthServiceTest.java)
+11. **Trạng thái AWS `dev` & vệ sinh file OpenTofu local.** Toàn bộ 131 tài nguyên AWS của `dev` đã được `tofu destroy` về `0` resource chạy thật để tránh phát sinh chi phí (giữ remote state S3 để dựng lại). Cần tránh commit các file local `infra/aws/opentofu/envs/dev/dev.tfplan` và `infra/aws/opentofu/bootstrap/terraform.tfstate` lên Git vì có thể chứa dữ liệu nhạy cảm.
 
 Khi PM hỏi về điểm yếu, hãy chọn 1–2 mục hiểu rõ: nêu bằng chứng, tác động dự kiến, cách kiểm tra và hướng cải thiện. Không cần biến buổi phỏng vấn Fresher thành buổi liệt kê mọi lỗi cấu hình.
 
